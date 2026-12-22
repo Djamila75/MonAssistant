@@ -231,9 +231,12 @@ body{font-family:'Inter',system-ui,sans-serif;background:#F0F2F7;min-height:100v
 .ag-case.auj,.ag-case.auj:disabled{background:#C05621;color:#fff}
 .ag-detail summary{cursor:pointer;font-weight:700;color:#553C9A;font-size:12px;padding:6px 0}
 .ag-detail div{white-space:pre-wrap;color:#4A5568;background:#F7FAFC;border-radius:8px;padding:8px 10px}
+.ag-puces{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.ag-puce{min-height:32px;padding:3px 10px;border-radius:16px;border:1.5px solid #CBD5E0;background:#fff;font:700 11px Inter,sans-serif;cursor:pointer}
+.ag-ligne{border-left:6px solid;border-radius:8px;padding:6px 10px}
 .ag-case.sel{box-shadow:inset 0 0 0 3px #553C9A}
 .ag-case.choisi{background:#553C9A;color:#fff}
-.ag-points{display:flex;gap:3px;height:6px}.ag-points i{width:6px;height:6px;border-radius:3px}
+.ag-points{display:flex;flex-direction:column;gap:2px;width:70%;height:19px}.ag-points i{display:block;height:5px;border-radius:3px;box-shadow:0 0 0 1px #fff}
 .ag-carte{display:flex;flex-direction:column;gap:8px;background:#fff;border-radius:12px;padding:12px;margin-top:10px;font-size:13px;line-height:1.6}
 .ag-btn{min-height:42px;padding:6px 14px;border-radius:9px;border:1.5px solid #CBD5E0;background:#fff;color:#2D3748;font:700 12px Inter,sans-serif;cursor:pointer}
 .ag-plein{min-height:44px;padding:8px 14px;border-radius:9px;border:0;color:#fff;font:700 13px Inter,sans-serif;cursor:pointer}
@@ -885,7 +888,7 @@ function heureOptions(v){
 }
 function posHeure(id,v){document.getElementById(id).innerHTML=heureOptions(v||"");}
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
-let agVue="mois",agMois=null,agJour=null,agDup=null,agSel=null,agPrint=[],agNouv={titre:"",debut:"",fin:"",q:"Q2"};
+let agVue="mois",agMois=null,agJour=null,agDup=null,agSel=null,agFiltre=null,agPrint=[],agNouv={titre:"",debut:"",fin:"",q:"Q2"};
 const jourDe=k=>new Date(k+"T12:00:00");
 const libJour=k=>{const t=jourDe(k).toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});return t.charAt(0).toUpperCase()+t.slice(1);};
 const hor=t=>(t.scheduledTime||"")+(t.scheduledTime&&t.endTime?" - "+t.endTime:"");
@@ -893,6 +896,11 @@ const triHeure=(a,b)=>(a.scheduledTime||"99:99").localeCompare(b.scheduledTime||
 const duJour=k=>tasks.filter(t=>t.scheduledDate===k).sort(triHeure);
 const enRetard=()=>tasks.filter(t=>!t.done&&t.scheduledDate&&t.scheduledDate<todayKey()).sort((a,b)=>a.scheduledDate.localeCompare(b.scheduledDate)||triHeure(a,b));
 const detail=t=>t.notes?'<details class="ag-detail"><summary>Descriptif</summary><div>'+esc(t.notes)+'</div></details>':"";
+const coul=t=>Q[t.quadrant]||{color:"#718096",bg:"#F7FAFC",label:""};
+const ORDRE=["Q1","Q3","Q2","Q4"];
+const parUrgence=(a,b)=>ORDRE.indexOf(a.quadrant)-ORDRE.indexOf(b.quadrant)||triHeure(a,b);
+const filtrer=l=>l.filter(t=>!agFiltre||t.quadrant===agFiltre).sort(parUrgence);
+function puces(){return '<div class="ag-puces"><button class="ag-puce" style="'+(agFiltre?"":"background:#1A202C;border-color:#1A202C;color:#fff")+'" onclick="agFiltre=null;renderAgenda()">Toutes</button>'+ORDRE.map(k=>[k,Q[k]]).map(([k,q])=>'<button class="ag-puce" style="border-color:'+q.color+';'+(agFiltre===k?"background:"+q.color+";color:#fff":"color:"+q.color)+'" onclick="agFiltre=\''+k+'\';renderAgenda()">'+q.label+'</button>').join("")+'</div>';}
 function agAller(v,k){agVue=v;if(k){if(k!==agJour)agNouv={titre:"",debut:"",fin:"",q:"Q2"};agJour=k;}renderAgenda();window.scrollTo(0,0);}
 function agChangeMois(n){agMois=new Date(agMois.getFullYear(),agMois.getMonth()+n,1,12);renderAgenda();}
 function grilleMois(cellule){
@@ -910,9 +918,9 @@ function renderAgenda(){
 function vueMois(){
   const tk=todayKey(),r=enRetard().length,sel=agSel||tk;
   let h=r?'<button class="ag-alerte" onclick="agAller(\'retard\')">⚠️ '+r+' tâche(s) non faite(s). Toucher pour replacer</button>':"";
-  h+=grilleMois((k,i)=>'<button class="ag-case'+(k===tk?" auj":"")+(k===sel?" sel":"")+'" onclick="agSel=\''+k+'\';renderAgenda()"><span>'+i+'</span><span class="ag-points">'+duJour(k).filter(t=>!t.done).slice(0,3).map(t=>'<i style="background:'+((Q[t.quadrant]||{}).color||"#718096")+'"></i>').join("")+'</span></button>');
-  const l=duJour(sel);
-  h+='<div class="ag-carte"><strong>'+(sel===tk?"Aujourd\'hui":libJour(sel))+'</strong>'+(l.length?l.map(t=>'<div style="'+(t.done?"text-decoration:line-through;color:#A0AEC0":"")+'">'+hor(t)+' '+esc(t.title)+'</div>'+detail(t)).join(""):'<div style="color:#A0AEC0">Aucune tâche</div>')+'<button class="ag-btn" style="align-self:flex-start;min-height:34px;font-size:11px;color:#553C9A;border-color:#553C9A" onclick="agAller(\'jour\',\''+sel+'\')">Modifier ou ajouter une tâche</button></div>';
+  h+=puces()+grilleMois((k,i)=>'<button class="ag-case'+(k===tk?" auj":"")+(k===sel?" sel":"")+'" onclick="agSel=\''+k+'\';renderAgenda()"><span>'+i+'</span><span class="ag-points">'+filtrer(duJour(k).filter(t=>!t.done)).slice(0,3).map(t=>'<i style="background:'+coul(t).color+'"></i>').join("")+'</span></button>');
+  const l=filtrer(duJour(sel));
+  h+='<div class="ag-carte"><strong>'+(sel===tk?"Aujourd\'hui":libJour(sel))+'</strong>'+(l.length?l.map(t=>{const q=coul(t);return '<div class="ag-ligne" style="background:'+q.bg+';border-left-color:'+q.color+'"><div style="'+(t.done?"text-decoration:line-through;color:#718096":"")+'"><strong>'+hor(t)+'</strong> '+esc(t.title)+'</div><div style="font-size:11px;font-weight:700;color:'+q.color+'">'+q.label+'</div>'+detail(t)+'</div>';}).join(""):'<div style="color:#A0AEC0">Aucune tâche</div>')+'<button class="ag-btn" style="align-self:flex-start;min-height:34px;font-size:11px;color:#553C9A;border-color:#553C9A" onclick="agAller(\'jour\',\''+sel+'\')">Modifier ou ajouter une tâche</button></div>';
   const sans=tasks.filter(t=>!t.done&&!t.scheduledDate);
   if(sans.length)h+='<div class="ag-carte"><strong>📌 Sans date</strong>'+sans.map(t=>'<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span>'+esc(t.title)+'</span><button class="btn-edit" onclick="openEdit('+t.id+')">Planifier</button></div>').join("")+'</div>';
   return h;
