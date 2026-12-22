@@ -152,6 +152,8 @@ body{font-family:'Inter',system-ui,sans-serif;background:#F0F2F7;min-height:100v
 .kz-days{display:flex;gap:3px;margin-top:6px;flex-wrap:wrap}
 .kz-day{width:22px;height:22px;border-radius:4px;border:2px solid #E2E8F0;background:#fff;font-size:9px;display:flex;align-items:center;justify-content:center;font-weight:700}
 .kz-day.done{background:#667eea;border-color:#667eea;color:#fff}
+.kz-day.today{background:#FEEBC8;border-color:#DD6B20;color:#9C4221}
+.kz-day.today.done{background:#DD6B20;color:#fff}
 .pom-ring{width:140px;height:140px;border-radius:50%;border:7px solid #E2E8F0;margin:0 auto 14px;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .pom-ring.work{border-color:#E53E3E}
 .pom-ring.brk{border-color:#38A169}
@@ -367,6 +369,8 @@ body{font-family:'Inter',system-ui,sans-serif;background:#F0F2F7;min-height:100v
     <label class="form-label">Tâche *</label>
     <input class="form-input" id="taskTitle" placeholder="Décris ta tâche..."/>
     <div class="ctx-row" id="ctxBtns"></div>
+    <label class="form-label">Catégorie de vie (Hara Hachi Bu)</label>
+    <select class="form-input" id="taskDomain" style="margin-bottom:10px"></select>
     <div class="form-row">
       <div><label class="form-label">📅 Date</label><input class="form-input" id="taskDate" type="date" style="margin-top:4px"/></div>
       <div><label class="form-label">⏰ Heure</label><input class="form-input" id="taskTime" type="time" style="margin-top:4px"/></div>
@@ -407,6 +411,7 @@ body{font-family:'Inter',system-ui,sans-serif;background:#F0F2F7;min-height:100v
     <div id="pdfOptDay" class="pdf-opt sel" onclick="selPdf('day')"><div class="pdf-opt-title">☀️ Planning du jour</div><div class="pdf-opt-desc">Tâches d'aujourd'hui par ordre de priorité</div></div>
     <div id="pdfOptWeek" class="pdf-opt" onclick="selPdf('week')"><div class="pdf-opt-title">📆 Planning de la semaine</div><div class="pdf-opt-desc">Toutes les tâches en cours avec horaires</div></div>
     <div id="pdfOptFull" class="pdf-opt" onclick="selPdf('full')"><div class="pdf-opt-title">📋 Toutes les tâches</div><div class="pdf-opt-desc">Liste complète faites et à faire</div></div>
+    <div id="pdfOptReport" class="pdf-opt" onclick="selPdf('report')"><div class="pdf-opt-title">🗂️ Mon rapport</div><div class="pdf-opt-desc">Tâches à venir, Kaizen et Wabi-sabi</div></div>
     <label class="form-label">Note personnalisée</label>
     <textarea class="form-ta" id="pdfNote" rows="2" placeholder="Ex: Semaine du 11 juin..." style="margin-top:4px"></textarea>
     <button class="btn-export" onclick="exportPDF()">⬇️ Télécharger le PDF</button>
@@ -497,7 +502,7 @@ function dicter(cible,btn){
   if(!R){alert("La dictée n'est pas disponible ici. Utilise le micro de ton clavier.");return;}
   if(dictee){dictee.stop();return;}
   dictee=new R();dictee.lang="fr-FR";
-  dictee.onresult=ev=>{const t=document.getElementById(cible);for(let i=ev.resultIndex;i<ev.results.length;i++)if(ev.results[i].isFinal)t.value=(t.value+" "+ev.results[i][0].transcript).trim();};
+  dictee.onresult=ev=>{const t=document.getElementById(cible);for(let i=ev.resultIndex;i<ev.results.length;i++)if(ev.results[i].isFinal){t.value=(t.value+" "+ev.results[i][0].transcript).trim();t.dispatchEvent(new Event("input"));}};
   dictee.onerror=()=>alert("La dictée n'a pas fonctionné. Autorise le micro, ou utilise celui de ton clavier.");
   dictee.onend=()=>{dictee=null;btn.textContent="🎤 Parler";};
   btn.textContent="⏹ Arrêter";dictee.start();
@@ -535,7 +540,7 @@ async function aiFetch(opts){
     if(!key)throw new Error("pas de clé");
     try{localStorage.setItem("dj_apikey",key);}catch{}
   }
-  const body=JSON.parse(opts.body);body.model="claude-haiku-5-5";
+  const body=JSON.parse(opts.body);body.model="claude-haiku-5-5";body.thinking={type:"disabled"};body.max_tokens=Math.max(body.max_tokens||0,1000);
   const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify(body)});
   const data=await res.json();
   if(!res.ok){
@@ -544,6 +549,7 @@ async function aiFetch(opts){
     alert("IA indisponible : "+msg);throw new Error(msg);
   }
   const text=(data.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("");
+  if(!text.trim())throw new Error("réponse vide");
   return {ok:true,json:async()=>({content:[{type:"text",text}]})};
 }
 
@@ -619,14 +625,49 @@ function inboxHtml(){
 async function analyserKaizen(){
   const btn=document.getElementById("btnKaizen");btn.disabled=true;btn.textContent="⏳...";
   const today=todayKey();
-  const notes=jp.habits.map(h=>h.name+(h.desc?" ("+h.desc+")":"")+" : "+(h.days.includes(today)?"faite aujourd'hui":"pas faite aujourd'hui")+", série de "+calcStreak(h.days)+" jour(s)").join(" ; ");
+  const notes=jp.habits.map(h=>h.name+(h.desc?" ("+h.desc+")":"")+" : "+(h.days.includes(today)?"faite aujourd'hui":"pas faite aujourd'hui")+", série de "+calcStreak(h.days)+" jour(s)"+(h.note?", détail noté par elle : "+h.note:"")).join(" ; ");
   try{
     const res=await aiFetch({body:JSON.stringify({max_tokens:300,messages:[{role:"user",content:"Coach Kaizen. Habitudes : "+notes+"\nEn 3 phrases : ce qui avance, ce qui bloque, un tout petit pas. Direct, sans flatterie."}]})});
     const data=await res.json();
     document.getElementById("kaizenRes").innerHTML='<div class="ai-fb">'+esc(data.content[0].text)+'</div>';
-    await proposerTache("Kaizen",notes,"kaizenRes");
+    garderAnalyse("kaizen",data.content[0].text);await proposerTache("Kaizen",notes,"kaizenRes");
   }catch(e){document.getElementById("kaizenRes").innerHTML='<div style="color:#E53E3E;font-size:12px">Erreur IA.</div>';}
   btn.disabled=false;btn.textContent="✨ Analyse IA";
+}
+// La dernière analyse reste affichée
+function garderAnalyse(cle,texte){try{localStorage.setItem("dj_ana_"+cle,texte);}catch{}}
+function analyseGardee(cle){let t="";try{t=localStorage.getItem("dj_ana_"+cle)||"";}catch{}return t?'<div class="ai-fb">'+esc(t)+'</div>':"";}
+// ===== DOMAINES DE VIE (Hara Hachi Bu) =====
+function domaines(){
+  [["sport","Sport","🏃"],["famille","Famille","👪"],["admin","Administratif","📑"],["apprentissage","Apprentissage","📚"]].forEach(([k,name,icon])=>{if(!jp.haru[k])jp.haru[k]={name,icon,v:0};});
+  return jp.haru;
+}
+function remplirDomaines(choix){
+  document.getElementById("taskDomain").innerHTML='<option value="">Laisser l\'IA trouver</option>'+Object.entries(domaines()).map(([k,d])=>'<option value="'+k+'"'+(k===choix?" selected":"")+'>'+d.icon+' '+esc(d.name)+'</option>').join("");
+}
+function ajouterDomaine(){
+  const name=document.getElementById("newDom").value.replace(/[<>]/g,"").trim();if(!name)return;
+  if(Object.values(domaines()).some(d=>d.name.toLowerCase()===name.toLowerCase())){alert("Cette catégorie existe déjà.");return;}
+  jp.haru["d"+Date.now()]={name,icon:"🔹",v:0};save();renderJP();
+}
+// Tâches du jour : prévues aujourd'hui, ou cochées aujourd'hui
+function tachesDuJour(){const tk=todayKey();return tasks.filter(t=>t.done?t.doneAt===tk:t.scheduledDate===tk);}
+function bilanDomaines(){
+  const jour=tachesDuJour();
+  return Object.entries(domaines()).map(([k,d])=>{const l=jour.filter(t=>t.domain===k),f=l.filter(t=>t.done).length;return{name:d.name,icon:d.icon,total:l.length,fait:f,pct:l.length?Math.round(f/l.length*100):null};});
+}
+function haraHtml(){
+  const b=bilanDomaines(),actifs=b.filter(d=>d.total),vides=b.filter(d=>!d.total);
+  const moy=actifs.length?Math.round(actifs.reduce((n,d)=>n+d.pct,0)/actifs.length):null;
+  const sans=tachesDuJour().filter(t=>!domaines()[t.domain]).length;
+  let h='<div style="font-size:12px;color:#4A5568;margin-bottom:12px;line-height:1.6">Part de tes tâches du jour cochées « Fait ». Objectif : <strong>80 %</strong>, pas forcément tout.</div>';
+  h+='<div style="font-size:14px;font-weight:800;margin-bottom:12px">Moyenne du jour : '+(moy===null?"-":moy+" %")+'</div>';
+  actifs.forEach(d=>{const col=d.pct>=60?"#38A169":"#667eea";h+='<div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:4px"><span>'+d.icon+' '+esc(d.name)+'</span><span style="color:'+col+'">'+d.fait+'/'+d.total+' · '+d.pct+' %</span></div><div style="height:8px;background:#E2E8F0;border-radius:4px"><div style="height:8px;border-radius:4px;width:'+d.pct+'%;background:'+col+'"></div></div></div>';});
+  if(sans)h+='<div style="font-size:12px;color:#975A16;margin-bottom:8px">'+sans+' tâche(s) sans catégorie : « Analyse IA » les classe.</div>';
+  if(vides.length)h+='<div style="font-size:11px;color:#A0AEC0;margin-bottom:10px">Sans tâche aujourd\'hui : '+vides.map(d=>esc(d.name)).join(", ")+'</div>';
+  h+='<button class="btn-reflect" id="btnHaruAI" onclick="analyzeHaru()">✨ Analyse IA</button><div id="haruRes">'+analyseGardee("haru")+'</div>';
+  h+='<div style="display:flex;gap:6px;margin-top:12px"><input class="form-input" id="newDom" maxlength="20" placeholder="Nouvelle catégorie" style="flex:1;min-width:0"><button type="button" class="btn-edit" onclick="ajouterDomaine()">Ajouter</button></div>';
+  return h;
 }
 function renderAll(){renderHeader();renderFilters();renderView();}
 function setView(v){view=v;document.getElementById("vtabMatrix").className="vtab"+(v==="matrix"?" active":"");document.getElementById("vtabList").className="vtab"+(v==="list"?" active":"");renderView();}
@@ -716,7 +757,7 @@ function tCard(t){
   '</div>';
 }
 
-function toggleTask(id){tasks=tasks.map(t=>t.id===id?Object.assign({},t,{done:!t.done}):t);save();renderAll();if(document.getElementById("page-today").classList.contains("active"))renderToday();}
+function toggleTask(id){tasks=tasks.map(t=>t.id===id?Object.assign({},t,{done:!t.done,doneAt:t.done?null:todayKey()}):t);save();renderAll();if(document.getElementById("page-today").classList.contains("active"))renderToday();}
 function deleteTask(id){if(!confirm("Supprimer cette tâche ?"))return;tasks=tasks.filter(t=>t.id!==id);save();renderAll();renderToday();}
 
 // ===== ADD / EDIT =====
@@ -724,6 +765,7 @@ function openAdd(prefillDate){
   editId=null;inboxId=null;selCtx=filter!=="all"?filter:CTX[0];selQ=null;
   document.getElementById("taskModalTitle").textContent="➕ Nouvelle tâche";
   document.getElementById("editActions").style.display="none";
+  remplirDomaines("");
   document.getElementById("taskTitle").value="";
   document.getElementById("taskNotes").value="";
   document.getElementById("taskDate").value=prefillDate||"";
@@ -740,6 +782,7 @@ function openEdit(id){
   editId=id;selCtx=t.context;selQ=t.quadrant;
   document.getElementById("taskModalTitle").textContent="✏️ Modifier la tâche";
   document.getElementById("editActions").style.display="flex";
+  remplirDomaines(t.domain||"");
   document.getElementById("taskTitle").value=t.title;
   document.getElementById("taskNotes").value=t.notes||"";
   document.getElementById("taskDate").value=t.scheduledDate||"";
@@ -788,10 +831,11 @@ function commitTask(){
   const title=document.getElementById("taskTitle").value.trim();if(!title||!selQ)return;
   const sd=document.getElementById("taskDate").value||null;
   const st=document.getElementById("taskTime").value||null;
+  const domain=document.getElementById("taskDomain").value||null;
   if(editId){
-    tasks=tasks.map(t=>t.id===editId?Object.assign({},t,{title,context:selCtx,notes:document.getElementById("taskNotes").value.trim(),quadrant:selQ,scheduledDate:sd,scheduledTime:st}):t);
+    tasks=tasks.map(t=>t.id===editId?Object.assign({},t,{title,context:selCtx,notes:document.getElementById("taskNotes").value.trim(),quadrant:selQ,scheduledDate:sd,scheduledTime:st,domain}):t);
   }else{
-    tasks.unshift({id:Date.now(),title,context:selCtx,notes:document.getElementById("taskNotes").value.trim(),quadrant:selQ,done:false,createdAt:new Date().toISOString(),scheduledDate:sd,scheduledTime:st});
+    tasks.unshift({id:Date.now(),title,context:selCtx,notes:document.getElementById("taskNotes").value.trim(),quadrant:selQ,done:false,createdAt:new Date().toISOString(),scheduledDate:sd,scheduledTime:st,domain});
   }
   if(inboxId){inbox=inbox.filter(i=>i.id!==inboxId);inboxId=null;saveInbox();}
   save();closeTaskModal();renderAll();
@@ -865,7 +909,7 @@ function confirmSched(){
 
 // ===== PDF =====
 function openPdfModal(){document.getElementById("pdfModal").style.display="flex";}
-function selPdf(v){pdfOpt=v;["day","week","full"].forEach(o=>document.getElementById("pdfOpt"+o.charAt(0).toUpperCase()+o.slice(1)).classList.toggle("sel",o===v));}
+function selPdf(v){pdfOpt=v;["day","week","full","report"].forEach(o=>document.getElementById("pdfOpt"+o.charAt(0).toUpperCase()+o.slice(1)).classList.toggle("sel",o===v));}
 function exportPDF(){
   if(!window.jspdf||!window.jspdf.jsPDF){
     alert("Le générateur PDF est en cours de chargement. Réessaie dans quelques secondes.");
@@ -875,7 +919,7 @@ function exportPDF(){
   const doc=new jsPDF({orientation:"portrait",unit:"mm",format:"a4"});
   const W=210,M=15,CW=W-M*2,today=new Date();
   const note=document.getElementById("pdfNote").value.trim();
-  const titles={day:"Planning du jour",week:"Planning de la semaine",full:"Toutes les tâches"};
+  const titles={day:"Planning du jour",week:"Planning de la semaine",full:"Toutes les tâches",report:"Mon rapport"};
   const dateStr=today.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
 
   // Header
@@ -939,8 +983,42 @@ function exportPDF(){
     tasks2.forEach(t=>{y=drawTask(t,y,false);});y+=3;
   };
 
+  // Texte libre, avec retour à la ligne et changement de page (la police ne gère pas les emojis)
+  const net=v=>String(v||"").replace(/[’‘]/g,"'").replace(/[“”]/g,'"').replace(/œ/g,"oe").replace(/…/g,"...").replace(/[–—]/g,"-").replace(/[^\n\x20-\xFF]/g,"");
+  const para=(texte,gras,taille)=>{
+    doc.setFont("helvetica",gras?"bold":"normal");doc.setFontSize(taille||9.5);doc.setTextColor(26,32,44);
+    doc.splitTextToSize(net(texte),CW-4).forEach(l=>{if(y>280){doc.addPage();y=M;}doc.text(l,M+2,y);y+=4.8;});
+  };
+  const bandeau=(label,color)=>{
+    if(y>255){doc.addPage();y=M;}
+    const c=hxr(color);doc.setFillColor(c.r,c.g,c.b);doc.rect(M,y,CW,8,"F");
+    doc.setTextColor(255,255,255);doc.setFontSize(10);doc.setFont("helvetica","bold");doc.text(label,M+3,y+5.5);y+=13;
+  };
+  const lire=cle=>{try{return localStorage.getItem("dj_ana_"+cle)||"";}catch{return"";}};
   const pending=tasks.filter(t=>!t.done);
-  if(pdfOpt==="day"){
+  if(pdfOpt==="report"){
+    const tk=todayKey(),tri=(a,b)=>((a.scheduledDate||"9999")+(a.scheduledTime||"99:99")).localeCompare((b.scheduledDate||"9999")+(b.scheduledTime||"99:99"));
+    const venir=pending.filter(t=>!t.scheduledDate||t.scheduledDate>=tk).sort(tri);
+    const retard=pending.filter(t=>t.scheduledDate&&t.scheduledDate<tk).sort(tri);
+    if(venir.length)drawSection("Taches a venir ("+venir.length+")","#2B6CB0",venir);else{bandeau("Taches a venir","#2B6CB0");para("Aucune tache a venir.");y+=4;}
+    drawSection("En retard ("+retard.length+")","#C53030",retard);
+    bandeau("Kaizen - mes habitudes","#276749");
+    const lundi=new Date();lundi.setHours(12,0,0,0);lundi.setDate(lundi.getDate()-((lundi.getDay()+6)%7));
+    const semaine=Array.from({length:7},(_,i)=>{const d=new Date(lundi);d.setDate(lundi.getDate()+i);return d.toISOString().slice(0,10);});
+    const jours=["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"];
+    jp.habits.forEach(h=>{
+      const faits=jours.filter((j,i)=>h.days.includes(semaine[i]));
+      para(h.name,true);para("Cette semaine : "+(faits.length?faits.join(", "):"rien de coché")+" - série : "+calcStreak(h.days)+" jour(s)");
+      if(h.note)para("Détail : "+h.note);y+=2;
+    });
+    if(lire("kaizen")){para("Dernière analyse",true);para(lire("kaizen"));}
+    y+=5;
+    bandeau("Wabi-sabi","#975A16");
+    const notes=jp.wabi.slice(-5).reverse();
+    if(!notes.length)para("Aucune réflexion sauvegardée.");
+    notes.forEach(e=>{para(e.date,true);para(e.text);y+=2;});
+    if(lire("wabi")){para("Dernière analyse",true);para(lire("wabi"));}
+  }else if(pdfOpt==="day"){
     // Today's tasks sorted by priority
     const tk=todayKey();
     const todayTasks=pending.filter(t=>t.scheduledDate===tk);
@@ -970,7 +1048,7 @@ function exportPDF(){
     doc.text("Page "+i+"/"+pages,W-M-16,290);
     doc.setDrawColor(226,232,240);doc.line(M,287,W-M,287);
   }
-  doc.save({day:"planning-jour",week:"planning-semaine",full:"toutes-taches"}[pdfOpt]+"-"+today.toISOString().slice(0,10)+".pdf");
+  doc.save({day:"planning-jour",week:"planning-semaine",full:"toutes-taches",report:"mon-rapport"}[pdfOpt]+"-"+today.toISOString().slice(0,10)+".pdf");
   document.getElementById("pdfModal").style.display="none";
 }
 
@@ -1061,21 +1139,22 @@ function mEx(m){
   if(m.id==="kaizen"){
     const today=todayKey();
     let h='<div style="font-size:12px;color:#718096;margin-bottom:10px">Coche chaque habitude accomplie aujourd\'hui.</div>';
-    jp.habits.forEach(hb=>{const done=hb.days.includes(today),streak=calcStreak(hb.days);h+='<div class="kz-habit"><div style="flex:1"><div style="font-size:13px;font-weight:700;color:#2D3748;margin-bottom:2px">'+esc(hb.name)+'</div><div style="font-size:11px;color:#718096">'+esc(hb.desc)+'</div><div class="kz-days">'+getLast7(hb.days)+'</div></div><div style="text-align:center;flex-shrink:0"><div style="font-size:20px;font-weight:900;color:#667eea">'+streak+'</div><div style="font-size:9px;color:#A0AEC0;font-weight:600">🔥 jours</div><div style="margin-top:6px"><button onclick="toggleHabit(\''+hb.id+'\')" style="padding:5px 11px;border-radius:7px;border:2px solid;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;background:'+(done?"#38A169":"#fff")+';border-color:'+(done?"#38A169":"#E2E8F0")+';color:'+(done?"#fff":"#718096")+'">'+(done?"✓ Fait":"Faire")+'</button></div><button class="btn-del" style="margin-top:6px" onclick="removeHabit(\''+hb.id+'\')">🗑</button></div></div>';});
-    h+='<button class="btn-reflect" id="btnKaizen" onclick="analyserKaizen()">✨ Analyse IA</button><div id="kaizenRes"></div>';
+    jp.habits.forEach(hb=>{const done=hb.days.includes(today),streak=calcStreak(hb.days);h+='<div class="kz-habit"><div style="flex:1"><div style="font-size:13px;font-weight:700;color:#2D3748;margin-bottom:2px">'+esc(hb.name)+'</div><div style="font-size:11px;color:#718096">'+esc(hb.desc)+'</div><div class="kz-days">'+getLast7(hb.days)+'</div><textarea class="form-ta" id="kzn_'+hb.id+'" rows="2" placeholder="Détaille…" oninput="noterHabitude(\''+hb.id+'\',this.value)" style="margin-top:8px;width:100%">'+esc(hb.note||"")+'</textarea><button type="button" class="btn-edit" onclick="dicter(\'kzn_'+hb.id+'\',this)" style="margin-top:4px;padding:7px 12px;font-size:12px">🎤 Parler</button></div><div style="text-align:center;flex-shrink:0"><div style="font-size:20px;font-weight:900;color:#667eea">'+streak+'</div><div style="font-size:9px;color:#A0AEC0;font-weight:600">🔥 jours</div><div style="margin-top:6px"><button onclick="toggleHabit(\''+hb.id+'\')" style="padding:5px 11px;border-radius:7px;border:2px solid;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;background:'+(done?"#38A169":"#fff")+';border-color:'+(done?"#38A169":"#E2E8F0")+';color:'+(done?"#fff":"#718096")+'">'+(done?"✓ Fait":"Faire")+'</button></div><button class="btn-del" style="margin-top:6px" onclick="removeHabit(\''+hb.id+'\')">🗑</button></div></div>';});
+    h+='<button class="btn-reflect" id="btnKaizen" onclick="analyserKaizen()">✨ Analyse IA</button><div id="kaizenRes">'+analyseGardee("kaizen")+'</div>';
     h+='<div style="margin-top:10px;padding:11px;background:#F0FFF4;border-radius:9px;border:1.5px solid #9AE6B4"><div style="font-size:12px;font-weight:700;color:#276749;margin-bottom:7px">➕ Nouvelle habitude</div><input class="form-input" id="newHN" placeholder="Nom" style="margin-bottom:7px"/><input class="form-input" id="newHD" placeholder="Description"/><button onclick="addHabit()" style="width:100%;padding:9px;background:#38A169;color:#fff;border:none;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;margin-top:8px">Ajouter</button></div>';
     return h;
   }
   if(m.id==="pomodoro")return'<div style="text-align:center;padding:14px 0"><div class="pom-ring" id="pomRing"><div class="pom-time" id="pomTime">25:00</div><div class="pom-label" id="pomLabel">🍅 Focus</div></div><div class="pom-btns"><button class="pom-btn pom-start" id="pomStart" onclick="togglePom()">▶ Démarrer</button><button class="pom-btn pom-reset" onclick="resetPom()">↺ Reset</button></div><div class="pom-sess" id="pomSess"></div><div style="margin-top:14px;padding:12px;background:#FFF5F5;border-radius:9px;border:1.5px solid #FC8181"><div style="font-weight:700;color:#C53030;margin-bottom:6px;font-size:13px">📝 Tâche de ce pomodoro</div><input class="form-input" id="pomTask" placeholder="Sur quoi tu travailles ?"/></div></div>';
-  if(m.id==="wabi"){const entries=jp.wabi.slice(-5).reverse();return'<div><div class="ex-block"><div class="ex-q">🍂 Journal wabi-sabi du jour</div><div class="ex-hint">Qu\'est-ce qui ne s\'est pas passé comme prévu ?</div><textarea class="ex-ta" id="wabiTxt" rows="4" placeholder="Aujourd\'hui j\'avais prévu... mais..."></textarea><button class="btn-reflect" onclick="saveWabi()">Sauvegarder</button>&nbsp;<button class="btn-reflect" style="background:linear-gradient(135deg,#975A16,#D69E2E)" onclick="analyzeWabi()">✨ Perspective IA</button><div id="wabiRes"></div></div>'+(entries.length?'<div class="section-title">Tes dernières réflexions</div>'+entries.map(e=>'<div class="wabi-entry"><div style="font-size:10px;color:#D69E2E;font-weight:700;margin-bottom:3px">'+e.date+'</div><div style="font-size:12px;color:#4A5568;line-height:1.5">'+esc(e.text)+'</div></div>').join(""):"")+'</div>';}
-  if(m.id==="hara"){let h='<div style="font-size:12px;color:#4A5568;margin-bottom:12px;line-height:1.6">Zone idéale : <strong>60–80%</strong>.</div>';Object.entries(jp.haru).forEach(([k,d])=>{const col=d.v>80?"#E53E3E":d.v>60?"#38A169":"#667eea";h+='<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:4px"><span>'+d.icon+' '+d.name+'</span><span style="color:'+col+'">'+d.v+'%</span></div><input type="range" min="0" max="100" value="'+d.v+'" oninput="updateHaru(\''+k+'\',this.value)" style="width:100%;accent-color:'+col+'"></div>';});h+='<button class="btn-reflect" onclick="analyzeHaru()">✨ Analyse IA</button><div id="haruRes"></div>';return h;}
+  if(m.id==="wabi"){const entries=jp.wabi.slice(-5).reverse();return'<div><div class="ex-block"><div class="ex-q">🍂 Journal wabi-sabi du jour</div><div class="ex-hint">Qu\'est-ce qui ne s\'est pas passé comme prévu ?</div><textarea class="ex-ta" id="wabiTxt" rows="4" placeholder="Aujourd\'hui j\'avais prévu... mais..."></textarea><button class="btn-reflect" onclick="saveWabi()">Sauvegarder</button>&nbsp;<button class="btn-reflect" style="background:linear-gradient(135deg,#975A16,#D69E2E)" onclick="analyzeWabi()">✨ Perspective IA</button><div id="wabiRes">'+analyseGardee("wabi")+'</div></div>'+(entries.length?'<div class="section-title">Tes dernières réflexions</div>'+entries.map(e=>'<div class="wabi-entry"><div style="font-size:10px;color:#D69E2E;font-weight:700;margin-bottom:3px">'+e.date+'</div><div style="font-size:12px;color:#4A5568;line-height:1.5">'+esc(e.text)+'</div></div>').join(""):"")+'</div>';}
+  if(m.id==="hara")return haraHtml();
   return"";
 }
 
-function getLast7(days){let h="";for(let i=6;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const key=d.toISOString().slice(0,10),done=days.includes(key),label=DFR[d.getDay()][0];h+='<div class="kz-day'+(done?" done":"")+'">'+(done?"✓":label)+'</div>';}return h;}
+function getLast7(days){let h="";const lundi=new Date();lundi.setHours(12,0,0,0);lundi.setDate(lundi.getDate()-((lundi.getDay()+6)%7));for(let i=0;i<7;i++){const d=new Date(lundi);d.setDate(lundi.getDate()+i);const key=d.toISOString().slice(0,10),done=days.includes(key),label=DFR[d.getDay()][0];h+='<div class="kz-day'+(done?" done":"")+(key===todayKey()?" today":"")+'">'+(done?"✓":label)+'</div>';}return h;}
 function calcStreak(days){if(!days.length)return 0;const s=[...days].sort().reverse();let n=0,d=new Date();for(const day of s){if(day===d.toISOString().slice(0,10)){n++;d.setDate(d.getDate()-1);}else break;}return n;}
 function toggleHabit(id){const today=todayKey();jp.habits=jp.habits.map(h=>{if(h.id!==id)return h;const days=h.days.includes(today)?h.days.filter(d=>d!==today):[...h.days,today];return Object.assign({},h,{days});});save();renderJP();}
 function removeHabit(id){if(!confirm("Supprimer cette habitude et son historique ?"))return;jp.habits=jp.habits.filter(h=>h.id!==id);save();renderJP();}
+function noterHabitude(id,v){jp.habits=jp.habits.map(h=>h.id===id?Object.assign({},h,{note:v}):h);save();}
 function addHabit(){const name=(document.getElementById("newHN")||{}).value||"";if(!name.trim())return;jp.habits.push({id:"h"+Date.now(),name:name.trim(),desc:((document.getElementById("newHD")||{}).value||"").trim(),days:[]});save();renderJP();}
 
 function initPom(){updatePomUI();}
@@ -1084,10 +1163,25 @@ function togglePom(){const p=jp.pom;if(p.running){clearInterval(p.iv);p.iv=null;
 function resetPom(){const p=jp.pom;clearInterval(p.iv);p.iv=null;p.running=false;p.work=true;p.sec=25*60;updatePomUI();}
 
 function saveWabi(){const text=(document.getElementById("wabiTxt")||{}).value||"";if(!text.trim())return;jp.wabi.push({date:new Date().toLocaleDateString("fr-FR",{day:"numeric",month:"long"}),text:text.trim()});if(jp.wabi.length>20)jp.wabi=jp.wabi.slice(-20);save();document.getElementById("wabiTxt").value="";renderJP();}
-async function analyzeWabi(){const text=(document.getElementById("wabiTxt")||{}).value||"";if(!text.trim())return;const btn=document.querySelectorAll(".btn-reflect")[1];if(btn){btn.disabled=true;btn.textContent="⏳...";}try{const res=await aiFetch({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:300,messages:[{role:"user",content:"Coach bienveillant. Djamila partage:\n\""+text+"\"\n3-4 phrases: 1.Valide l'imperfection 2.Recadrage positif 3.Question ouverte. Direct, pas de flatterie."}]})});const data=await res.json();document.getElementById("wabiRes").innerHTML='<div class="ai-fb">'+esc(data.content?.[0]?.text||"")+'</div>';await proposerTache("Wabi-sabi",text,"wabiRes");}catch(e){document.getElementById("wabiRes").innerHTML='<div style="color:#E53E3E;font-size:12px">Erreur IA.</div>';}if(btn){btn.disabled=false;btn.textContent="✨ Perspective IA";}}
+async function analyzeWabi(){const text=(document.getElementById("wabiTxt")||{}).value||"";if(!text.trim())return;const btn=document.querySelectorAll(".btn-reflect")[1];if(btn){btn.disabled=true;btn.textContent="⏳...";}try{const res=await aiFetch({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:300,messages:[{role:"user",content:"Coach bienveillant. Djamila partage:\n\""+text+"\"\n3-4 phrases: 1.Valide l'imperfection 2.Recadrage positif 3.Question ouverte. Direct, pas de flatterie."}]})});const data=await res.json();document.getElementById("wabiRes").innerHTML='<div class="ai-fb">'+esc(data.content?.[0]?.text||"")+'</div>';garderAnalyse("wabi",data.content[0].text);await proposerTache("Wabi-sabi",text,"wabiRes");}catch(e){document.getElementById("wabiRes").innerHTML='<div style="color:#E53E3E;font-size:12px">Erreur IA.</div>';}if(btn){btn.disabled=false;btn.textContent="✨ Perspective IA";}}
 
 function updateHaru(k,v){jp.haru[k].v=parseInt(v);save();const el=document.getElementById("haruRes");if(el)el.innerHTML="";renderJP();}
-async function analyzeHaru(){const btn=document.getElementById("btnHaruAI")||document.querySelector(".btn-reflect");if(btn){btn.disabled=true;btn.textContent="⏳...";}const domains=Object.entries(jp.haru).map(([k,d])=>d.name+": "+d.v+"%").join(", ");try{const res=await aiFetch({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:400,messages:[{role:"user",content:"Coach de vie. Djamila : "+domains+"\n1.Surcharges>80% 2.Négligés<50% 3.Action cette semaine 4.Encouragement. Direct, pratique."}]})});const data=await res.json();const el=document.getElementById("haruRes");if(el)el.innerHTML='<div class="ai-fb">'+esc(data.content?.[0]?.text||"")+'</div>';}catch(e){const el=document.getElementById("haruRes");if(el)el.innerHTML='<div style="color:#E53E3E;font-size:12px">Erreur IA.</div>';}if(btn){btn.disabled=false;btn.textContent="✨ Analyse IA";}}
+async function analyzeHaru(){
+  const btn=document.getElementById("btnHaruAI");btn.disabled=true;btn.textContent="⏳...";
+  try{
+    const sans=tachesDuJour().filter(t=>!domaines()[t.domain]);
+    if(sans.length){
+      const res=await aiFetch({body:JSON.stringify({max_tokens:1500,messages:[{role:"user",content:"Range chaque tâche dans une catégorie. Catégories (clé = nom) : "+Object.entries(domaines()).map(([k,d])=>k+" = "+d.name).join(", ")+"\nTâches : "+JSON.stringify(sans.map(t=>({id:t.id,titre:t.title,notes:t.notes||""})))+"\nRéponds UNIQUEMENT en JSON : {\"id\":\"clé\"}"}]})});
+      const data=await res.json();
+      const r=JSON.parse((data.content[0].text.match(/\{[\s\S]*\}/)||["{}"])[0]);
+      tasks=tasks.map(t=>domaines()[r[t.id]]&&!domaines()[t.domain]?Object.assign({},t,{domain:r[t.id]}):t);save();renderJP();
+    }
+    const resume=bilanDomaines().map(d=>d.name+" : "+(d.total?d.fait+"/"+d.total+" faites":"aucune tâche")).join(", ");
+    const res=await aiFetch({body:JSON.stringify({max_tokens:400,messages:[{role:"user",content:"Coach de vie, méthode Hara Hachi Bu (viser 80 %). Tâches du jour par catégorie : "+resume+"\nEn 3 phrases : ce qui a avancé, ce qui manque à l'équilibre, une action pour demain. Direct, sans flatterie."}]})});
+    const data=await res.json();
+    garderAnalyse("haru",data.content[0].text);renderJP();
+  }catch(e){const el=document.getElementById("haruRes");if(el)el.innerHTML='<div style="color:#E53E3E;font-size:12px">Erreur IA.</div>';const b=document.getElementById("btnHaruAI");if(b){b.disabled=false;b.textContent="✨ Analyse IA";}}
+}
 
 async function analyzeIki(){const love=(document.getElementById("iki-love")||{}).value||"",good=(document.getElementById("iki-good")||{}).value||"",need=(document.getElementById("iki-need")||{}).value||"",paid=(document.getElementById("iki-paid")||{}).value||"";jp.iki={love,good,need,paid};save();if(!love||!good||!need||!paid){document.getElementById("ikiResult").innerHTML='<div style="color:#E53E3E;font-size:12px;margin-top:7px">Remplis les 4 champs.</div>';return;}const btn=document.getElementById("btnIki");btn.disabled=true;btn.textContent="⏳...";try{const res=await aiFetch({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:500,messages:[{role:"user",content:"Coach Ikigai. Djamila, auto-entrepreneuse Île-de-France, 50ans.\nAime: "+love+"\nDouée: "+good+"\nMonde: "+need+"\nRevenus: "+paid+"\n5 points: 1.Son ikigai probable 2.Intersections fortes 3.Ce qui manque 4.SIIK et TopFind dans son ikigai 5.Question puissante. Spécifique."}]})});const data=await res.json();document.getElementById("ikiResult").innerHTML='<div class="ai-fb">'+esc(data.content?.[0]?.text||"")+'</div>';}catch(e){document.getElementById("ikiResult").innerHTML='<div style="color:#E53E3E;font-size:12px">Erreur IA.</div>';}btn.disabled=false;btn.textContent="✨ Analyser mon Ikigai";}
 
