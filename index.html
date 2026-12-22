@@ -313,11 +313,15 @@ body{font-family:'Inter',system-ui,sans-serif;background:#F0F2F7;min-height:100v
       </div>
     </div>
     <div class="bilan-card">
-      <div class="bilan-q">3. J'ai envie de sucre / grignoter ?</div>
-      <div class="bilan-yesno">
-        <button class="bilan-btn" id="bSucOui" onclick="setBV('sucre',true)">🍬 Oui</button>
-        <button class="bilan-btn" id="bSucNon" onclick="setBV('sucre',false)">💪 Non</button>
+      <div class="bilan-q">3. Ce soir j'ai envie de… <span style="font-weight:400;color:#A0AEC0">(optionnel)</span></div>
+      <div id="envieChips" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px"></div>
+      <div style="display:flex;gap:6px;margin-top:8px">
+        <input id="envieNew" maxlength="30" placeholder="Ajouter une envie" style="flex:1;min-width:0;padding:8px;border:1.5px solid #E2E8F0;border-radius:8px;font-family:inherit">
+        <button type="button" class="btn-edit" onclick="addEnvie()">Ajouter</button>
+        <button type="button" class="btn-del" id="envieDel" onclick="toggleEnvieDel()">✏️</button>
       </div>
+      <textarea id="envieDetail" class="form-ta" rows="3" placeholder="Détaille ton envie…" style="margin-top:8px"></textarea>
+      <button type="button" class="btn-edit" id="btnDictee" onclick="dicter()" style="margin-top:6px;padding:9px 14px;font-size:13px">🎤 Parler</button>
     </div>
     <div class="bilan-card">
       <div class="bilan-q">4. Ce soir je ressens… <span style="font-weight:400;color:#A0AEC0;font-size:12px">(optionnel)</span></div>
@@ -471,7 +475,32 @@ const METHODS=[
 // ===== STATE =====
 let tasks=[], view="matrix", filter="all", selCtx="Pro", selQ=null, pdfOpt="day";
 let editId=null, weekOff=0, schedId=null, schedDay=null;
-let bilan={accompli:null,energie:null,sucre:null};
+let bilan={accompli:null,energie:null};
+// ===== ENVIES =====
+let envies=["Me reposer","Sortir","Créer","Voir du monde"],enviesSel=[],envieSuppr=false,dictee=null;
+try{const s=JSON.parse(localStorage.getItem("dj_envies")||"null");if(Array.isArray(s))envies=s;}catch{}
+function saveEnvies(){try{localStorage.setItem("dj_envies",JSON.stringify(envies));}catch{}}
+function renderEnvies(){
+  const el=document.getElementById("envieChips");if(!el)return;el.innerHTML="";
+  envies.forEach(e=>{const b=document.createElement("button");b.type="button";const on=enviesSel.includes(e);
+    b.className="filter-btn";b.textContent=(envieSuppr?"✕ ":"")+e;
+    if(on&&!envieSuppr)b.style.cssText="background:#667eea;border-color:#667eea;color:#fff";
+    b.onclick=()=>{if(envieSuppr){envies=envies.filter(x=>x!==e);enviesSel=enviesSel.filter(x=>x!==e);saveEnvies();}else enviesSel=on?enviesSel.filter(x=>x!==e):[...enviesSel,e];renderEnvies();};
+    el.appendChild(b);});
+}
+function addEnvie(){const i=document.getElementById("envieNew"),n=i.value.trim();if(!n)return;if(!envies.includes(n))envies.push(n);if(!enviesSel.includes(n))enviesSel.push(n);i.value="";saveEnvies();renderEnvies();}
+document.addEventListener("DOMContentLoaded",renderEnvies);
+function toggleEnvieDel(){envieSuppr=!envieSuppr;document.getElementById("envieDel").textContent=envieSuppr?"OK":"✏️";renderEnvies();}
+function dicter(){
+  const R=window.SpeechRecognition||window.webkitSpeechRecognition,btn=document.getElementById("btnDictee");
+  if(!R){alert("La dictée n'est pas disponible ici. Utilise le micro de ton clavier.");return;}
+  if(dictee){dictee.stop();return;}
+  dictee=new R();dictee.lang="fr-FR";
+  dictee.onresult=ev=>{const t=document.getElementById("envieDetail");for(let i=ev.resultIndex;i<ev.results.length;i++)if(ev.results[i].isFinal)t.value=(t.value+" "+ev.results[i][0].transcript).trim();};
+  dictee.onerror=()=>alert("La dictée n'a pas fonctionné. Autorise le micro, ou utilise celui de ton clavier.");
+  dictee.onend=()=>{dictee=null;btn.textContent="🎤 Parler";};
+  btn.textContent="⏹ Arrêter";dictee.start();
+}
 let jp={activeMethod:"ikigai",tab:{},iki:{love:"",good:"",need:"",paid:""},habits:[
   {id:"h1",name:"1 action SIIK",desc:"Une tâche concrète sur SIIK",days:[]},
   {id:"h2",name:"1 action TopFind",desc:"Une tâche concrète sur TopFind",days:[]},
@@ -910,30 +939,28 @@ function saveBilans(arr){try{localStorage.setItem("dj_b6",JSON.stringify(arr));}
 function setBV(key,val){
   bilan[key]=val;
   if(key==="accompli"){document.getElementById("bAccOui").className="bilan-btn"+(val===true?" yes":"");document.getElementById("bAccNon").className="bilan-btn"+(val===false?" no":"");}
-  if(key==="sucre"){document.getElementById("bSucOui").className="bilan-btn"+(val===true?" no":"");document.getElementById("bSucNon").className="bilan-btn"+(val===false?" yes":"");}
   if(key==="energie"){for(let i=1;i<=5;i++){const b=document.getElementById("be"+i);if(b)b.className="energy-btn"+(i===val?" active":"");}}
 }
 function loadBilan(){
-  bilan={accompli:null,energie:null,sucre:null};
-  ["bAccOui","bAccNon","bSucOui","bSucNon"].forEach(id=>{const el=document.getElementById(id);if(el)el.className="bilan-btn";});
+  bilan={accompli:null,energie:null};
+  enviesSel=[];envieSuppr=false;renderEnvies();const ed=document.getElementById("envieDetail");if(ed)ed.value="";
+  ["bAccOui","bAccNon"].forEach(id=>{const el=document.getElementById(id);if(el)el.className="bilan-btn";});
   for(let i=1;i<=5;i++){const b=document.getElementById("be"+i);if(b)b.className="energy-btn";}
   const n=document.getElementById("bilanNote");if(n)n.value="";
   const ai=document.getElementById("bilanAIResult");if(ai)ai.innerHTML="";
   renderBilanHisto();
 }
 async function saveBilan(){
-  if(bilan.accompli===null||bilan.energie===null||bilan.sucre===null){alert("Réponds aux 3 premières questions.");return;}
+  if(bilan.accompli===null||bilan.energie===null){alert("Réponds aux 2 premières questions.");return;}
   const btn=document.getElementById("btnSaveBilan");btn.disabled=true;btn.textContent="⏳ Analyse...";
-  const entry={date:todayKey(),dateLabel:new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"}),accompli:bilan.accompli,energie:bilan.energie,sucre:bilan.sucre,note:(document.getElementById("bilanNote")||{}).value||"",tasksDone:tasks.filter(t=>t.done).length};
+  const entry={date:todayKey(),dateLabel:new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"}),accompli:bilan.accompli,energie:bilan.energie,envies:enviesSel.slice(),envieDetail:(document.getElementById("envieDetail")||{}).value||"",note:(document.getElementById("bilanNote")||{}).value||"",tasksDone:tasks.filter(t=>t.done).length};
   const bilans=getBilans();const idx=bilans.findIndex(b=>b.date===entry.date);
   if(idx>=0)bilans[idx]=entry;else bilans.push(entry);
   saveBilans(bilans);
   const el=document.getElementById("bilanAIResult");el.innerHTML="";
   try{
     const last7=bilans.slice(-7);
-    const snA=last7.filter(b=>!b.accompli&&b.sucre).length;
-    const saA=last7.filter(b=>b.accompli&&b.sucre).length;
-    const res=await aiFetch({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:350,messages:[{role:"user",content:"Coach bienveillant pour Djamila (auto-entrepreneuse). Elle compense par du sucre les soirs peu productifs.\n\nBilan: accompli="+(entry.accompli?"OUI":"NON")+", énergie="+entry.energie+"/5, sucre="+(entry.sucre?"OUI":"NON")+", note="+(entry.note||"aucune")+", tâches finies="+entry.tasksDone+"\nHistorique 7j: sans accompl.+sucre="+snA+", avec accompl.+sucre="+saA+"\n\n3 parties: 1.🔍 Observation ce soir (1-2 phrases) 2.💡 Geste concret dans 30min 3.🌱 Encouragement court. Max 120 mots."}]})});
+    const res=await aiFetch({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:350,messages:[{role:"user",content:"Coach bienveillant pour Djamila (auto-entrepreneuse).\n\nBilan: accompli="+(entry.accompli?"OUI":"NON")+", énergie="+entry.energie+"/5, envie de="+(entry.envies.join(", ")||"non précisé")+", détail="+(entry.envieDetail||"aucun")+", note="+(entry.note||"aucune")+", tâches finies="+entry.tasksDone+"\n\n3 parties: 1.🔍 Observation ce soir (1-2 phrases) 2.💡 Geste concret dans 30min 3.🌱 Encouragement court. Max 120 mots."}]})});
     if(!res.ok)throw new Error("HTTP "+res.status);
     const data=await res.json();
     el.innerHTML='<div style="background:linear-gradient(135deg,#667eea11,#764ba211);border:1.5px solid #667eea55;border-radius:10px;padding:14px;margin-bottom:12px"><div style="font-size:12px;font-weight:700;color:#667eea;margin-bottom:8px">✨ Analyse personnalisée</div><div style="font-size:13px;line-height:1.7;color:#2D3748;white-space:pre-wrap">'+esc(data.content?.[0]?.text||"")+'</div></div>';
@@ -947,15 +974,12 @@ function renderBilanHisto(){
   if(!bilans.length){el.innerHTML='<div style="text-align:center;padding:20px;color:#A0AEC0;font-size:13px">Aucun bilan encore. Complète ton premier ce soir 🌙</div>';return;}
   const total=bilans.length;
   const jNA=bilans.filter(b=>!b.accompli),jA=bilans.filter(b=>b.accompli);
-  const pNA=jNA.length?Math.round(jNA.filter(b=>b.sucre).length/jNA.length*100):0;
-  const pA=jA.length?Math.round(jA.filter(b=>b.sucre).length/jA.length*100):0;
   const avg=(bilans.reduce((s,b)=>s+b.energie,0)/total).toFixed(1);
   let h='<div class="corr-block"><div style="font-size:13px;font-weight:700;color:#2D3748;margin-bottom:8px">📊 Corrélations ('+total+' bilan'+(total>1?"s":"")+')</div>';
-  h+='<div style="font-size:12px;color:#718096;line-height:1.9">Jours <strong>sans accomplissement</strong> → sucre : <strong style="color:#E53E3E">'+pNA+'%</strong><br>Jours <strong>avec accomplissement</strong> → sucre : <strong style="color:#38A169">'+pA+'%</strong><br>Énergie moyenne : <strong style="color:#667eea">'+avg+'/5</strong></div>';
-  if(total>=3){const diff=pNA-pA;if(diff>20)h+='<div style="background:#FFF5F5;border-radius:8px;padding:10px;margin-top:8px;font-size:12px;color:#C53030;font-weight:600">⚠️ Pattern confirmé : journées peu productives → '+diff+'% plus d\'envies sucrées.</div>';else if(diff>0)h+='<div style="background:#FFFFF0;border-radius:8px;padding:10px;margin-top:8px;font-size:12px;color:#975A16">📈 Tendance : journées productives = moins d\'envies. Continue.</div>';else h+='<div style="background:#F0FFF4;border-radius:8px;padding:10px;margin-top:8px;font-size:12px;color:#276749">✅ Tes envies semblent indépendantes de ta productivité.</div>';}
+  h+='<div style="font-size:12px;color:#718096;line-height:1.9">Jours accomplis : <strong style="color:#38A169">'+jA.length+'</strong> · difficiles : <strong style="color:#E53E3E">'+jNA.length+'</strong><br>Énergie moyenne : <strong style="color:#667eea">'+avg+'/5</strong></div>';
   h+='</div><div class="section-title">Historique récent</div>';
   const ei=["","😴","😔","😐","😊","🤩"];
-  bilans.forEach(b=>{h+='<div class="bilan-entry"><div class="bilan-entry-date">'+b.dateLabel+'</div><div class="bilan-badges"><span class="bb" style="background:'+(b.accompli?"#38A16922":"#E53E3E22")+';color:'+(b.accompli?"#276749":"#C53030")+'">'+(b.accompli?"✅ Accomplie":"❌ Difficile")+'</span><span class="bb" style="background:#EBF8FF;color:#2B6CB0">'+ei[b.energie]+' '+b.energie+'/5</span><span class="bb" style="background:'+(b.sucre?"#E53E3E22":"#38A16922")+';color:'+(b.sucre?"#C53030":"#276749")+'">'+(b.sucre?"🍬 Sucre":"💪 Sans envie")+'</span>'+(b.tasksDone?'<span class="bb" style="background:#F0FFF4;color:#276749">✓ '+b.tasksDone+'</span>':"")+'</div>'+(b.note?'<div style="font-size:11px;color:#718096;margin-top:4px;font-style:italic">"'+esc(b.note)+'"</div>':"")+' </div>';});
+  bilans.forEach(b=>{h+='<div class="bilan-entry"><div class="bilan-entry-date">'+b.dateLabel+'</div><div class="bilan-badges"><span class="bb" style="background:'+(b.accompli?"#38A16922":"#E53E3E22")+';color:'+(b.accompli?"#276749":"#C53030")+'">'+(b.accompli?"✅ Accomplie":"❌ Difficile")+'</span><span class="bb" style="background:#EBF8FF;color:#2B6CB0">'+ei[b.energie]+' '+b.energie+'/5</span>'+(b.envies||[]).map(e=>'<span class="bb" style="background:#EBF4FF;color:#553C9A">'+esc(e)+'</span>').join("")+(b.tasksDone?'<span class="bb" style="background:#F0FFF4;color:#276749">✓ '+b.tasksDone+'</span>':"")+'</div>'+(b.envieDetail?'<div style="font-size:11px;color:#553C9A;margin-top:4px">Envie : '+esc(b.envieDetail)+'</div>':"")+(b.note?'<div style="font-size:11px;color:#718096;margin-top:4px;font-style:italic">"'+esc(b.note)+'"</div>':"")+' </div>';});
   el.innerHTML=h;
 }
 
