@@ -223,14 +223,30 @@ body{font-family:'Inter',system-ui,sans-serif;background:#F0F2F7;min-height:100v
   .modal{border-radius:16px;margin:auto;align-self:center}
   .modal-overlay{align-items:center}
 }
+.ag-nav{display:flex;justify-content:space-between;align-items:center;margin:10px 0}
+.ag-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.ag-sem{text-align:center;font-size:11px;font-weight:700;color:#4A5568}
+.ag-case{min-height:52px;border:0;border-radius:9px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font:600 13px Inter,sans-serif;color:#1A202C;cursor:pointer;padding:0}
+.ag-case:disabled{color:#A0AEC0;cursor:default}
+.ag-case.auj,.ag-case.auj:disabled{background:#C05621;color:#fff}
+.ag-case.choisi{background:#553C9A;color:#fff}
+.ag-points{display:flex;gap:3px;height:6px}.ag-points i{width:6px;height:6px;border-radius:3px}
+.ag-carte{display:flex;flex-direction:column;gap:8px;background:#fff;border-radius:12px;padding:12px;margin-top:10px;font-size:13px;line-height:1.6}
+.ag-btn{min-height:42px;padding:6px 14px;border-radius:9px;border:1.5px solid #CBD5E0;background:#fff;color:#2D3748;font:700 12px Inter,sans-serif;cursor:pointer}
+.ag-plein{min-height:44px;padding:8px 14px;border-radius:9px;border:0;color:#fff;font:700 13px Inter,sans-serif;cursor:pointer}
+.ag-plein.vert{background:#276749}.ag-plein.violet{background:#553C9A}.ag-plein.noir{background:#1A202C;width:100%;margin-top:10px}
+.ag-alerte{width:100%;min-height:44px;border-radius:10px;border:2px solid #C53030;background:#FFF5F5;color:#9B2C2C;font:700 13px Inter,sans-serif;cursor:pointer}
+.ag-retour{background:none;border:0;padding:8px 0;font:700 13px Inter,sans-serif;color:#4A5568;cursor:pointer}
+.ag-titre{font-size:18px;font-weight:800}
+.ag-heure{width:98px;min-height:38px;border:1.5px solid #CBD5E0;border-radius:8px;text-align:center;font:700 13px Inter,sans-serif}
 </style>
 </head>
 <body>
 
 <nav class="nav">
+  <button class="nav-btn" id="navAgenda" onclick="agVue='mois';showPage('agenda',this)"><span class="nav-icon">📅</span>Agenda</button>
   <button class="nav-btn active" onclick="showPage('tasks',this)"><span class="nav-icon">📋</span>Tâches</button>
   <button class="nav-btn" onclick="showPage('today',this)"><span class="nav-icon">☀️</span>Aujourd'hui</button>
-  <button class="nav-btn" onclick="showPage('agenda',this)"><span class="nav-icon">📅</span>Agenda</button>
   <button class="nav-btn" onclick="showPage('bilan',this)"><span class="nav-icon">🌙</span>Bilan</button>
   <button class="nav-btn" onclick="showPage('japanese',this)"><span class="nav-icon">🌸</span>Méthodes</button>
 </nav>
@@ -274,18 +290,7 @@ body{font-family:'Inter',system-ui,sans-serif;background:#F0F2F7;min-height:100v
 
 <!-- PAGE AGENDA -->
 <div id="page-agenda" class="page">
-  <div class="agenda-wrap">
-    <div class="agenda-nav">
-      <button class="agenda-nav-btn" onclick="changeWeek(-1)">← Préc.</button>
-      <div class="agenda-nav-title" id="agendaTitle"></div>
-      <button class="agenda-nav-btn" onclick="changeWeek(1)">Suiv. →</button>
-    </div>
-    <div class="week-grid" id="weekGrid"></div>
-    <div class="unsched-wrap">
-      <div style="font-size:12px;font-weight:700;color:#718096;margin-bottom:8px">📌 Sans date — à planifier</div>
-      <div id="unscheduledList"></div>
-    </div>
-  </div>
+  <div class="agenda-wrap" id="agendaRoot"></div>
 </div>
 
 <!-- PAGE BILAN -->
@@ -373,7 +378,8 @@ body{font-family:'Inter',system-ui,sans-serif;background:#F0F2F7;min-height:100v
     <select class="form-input" id="taskDomain" style="margin-bottom:10px"></select>
     <div class="form-row">
       <div><label class="form-label">📅 Date</label><input class="form-input" id="taskDate" type="date" style="margin-top:4px"/></div>
-      <div><label class="form-label">⏰ Heure</label><input class="form-input" id="taskTime" type="time" style="margin-top:4px"/></div>
+      <div><label class="form-label">⏰ Début</label><input class="form-input" id="taskTime" type="time" style="margin-top:4px"/></div>
+      <div><label class="form-label">⏰ Fin</label><input class="form-input" id="taskEnd" type="time" style="margin-top:4px"/></div>
     </div>
     <label class="form-label">Notes</label>
     <textarea class="form-ta" id="taskNotes" placeholder="Détails..." rows="2"></textarea>
@@ -518,8 +524,8 @@ let jp={activeMethod:"ikigai",tab:{},iki:{love:"",good:"",need:"",paid:""},habit
 }};
 
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
-function todayKey(){return new Date().toISOString().slice(0,10);}
-function dk(d){return d.toISOString().slice(0,10);}
+function todayKey(){const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10);}
+function dk(d){return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);}
 
 function load(){
   try{
@@ -669,7 +675,7 @@ function haraHtml(){
   h+='<div style="display:flex;gap:6px;margin-top:12px"><input class="form-input" id="newDom" maxlength="20" placeholder="Nouvelle catégorie" style="flex:1;min-width:0"><button type="button" class="btn-edit" onclick="ajouterDomaine()">Ajouter</button></div>';
   return h;
 }
-function renderAll(){renderHeader();renderFilters();renderView();}
+function renderAll(){renderHeader();renderFilters();renderView();if(document.getElementById("page-agenda").classList.contains("active"))renderAgenda();}
 function setView(v){view=v;document.getElementById("vtabMatrix").className="vtab"+(v==="matrix"?" active":"");document.getElementById("vtabList").className="vtab"+(v==="list"?" active":"");renderView();}
 function filtered(){return filter==="all"?tasks:tasks.filter(t=>t.context===filter);}
 
@@ -740,7 +746,7 @@ function renderToday(){
 
 function tCard(t){
   const q=Q[t.quadrant]||Q.Q2;
-  const timeBadge=t.scheduledTime?'<span class="badge-time">⏰ '+t.scheduledTime+'</span>':"";
+  const timeBadge=t.scheduledTime?'<span class="badge-time">⏰ '+hor(t)+'</span>':"";
   const dateBadge=t.scheduledDate&&t.scheduledDate!==todayKey()?'<span class="badge-date">📅 '+t.scheduledDate.slice(8)+"/"+t.scheduledDate.slice(5,7)+'</span>':"";
   const qBadge='<span class="badge-q" style="background:'+q.bg+';color:'+q.color+';border:1px solid '+q.border+'">'+q.emoji+' '+q.label+'</span>';
   return '<div class="task-card'+(t.done?" done":"")+'" style="border-color:'+(t.done?"#9AE6B4":q.border)+'">'+
@@ -766,6 +772,7 @@ function openAdd(prefillDate){
   document.getElementById("taskModalTitle").textContent="➕ Nouvelle tâche";
   document.getElementById("editActions").style.display="none";
   remplirDomaines("");
+  document.getElementById("taskEnd").value="";
   document.getElementById("taskTitle").value="";
   document.getElementById("taskNotes").value="";
   document.getElementById("taskDate").value=prefillDate||"";
@@ -787,6 +794,7 @@ function openEdit(id){
   document.getElementById("taskNotes").value=t.notes||"";
   document.getElementById("taskDate").value=t.scheduledDate||"";
   document.getElementById("taskTime").value=t.scheduledTime||"";
+  document.getElementById("taskEnd").value=t.endTime||"";
   document.getElementById("aiResult").innerHTML="";
   document.getElementById("btnSaveTask").disabled=false;
   document.getElementById("btnSaveTask").textContent="Enregistrer les modifications";
@@ -832,10 +840,12 @@ function commitTask(){
   const sd=document.getElementById("taskDate").value||null;
   const st=document.getElementById("taskTime").value||null;
   const domain=document.getElementById("taskDomain").value||null;
+  const endTime=document.getElementById("taskEnd").value||null;
+  if(st&&endTime&&endTime<=st){alert("L'heure de fin doit être après le début.");return;}
   if(editId){
-    tasks=tasks.map(t=>t.id===editId?Object.assign({},t,{title,context:selCtx,notes:document.getElementById("taskNotes").value.trim(),quadrant:selQ,scheduledDate:sd,scheduledTime:st,domain}):t);
+    tasks=tasks.map(t=>t.id===editId?Object.assign({},t,{title,context:selCtx,notes:document.getElementById("taskNotes").value.trim(),quadrant:selQ,scheduledDate:sd,scheduledTime:st,endTime,domain}):t);
   }else{
-    tasks.unshift({id:Date.now(),title,context:selCtx,notes:document.getElementById("taskNotes").value.trim(),quadrant:selQ,done:false,createdAt:new Date().toISOString(),scheduledDate:sd,scheduledTime:st,domain});
+    tasks.unshift({id:Date.now(),title,context:selCtx,notes:document.getElementById("taskNotes").value.trim(),quadrant:selQ,done:false,createdAt:new Date().toISOString(),scheduledDate:sd,scheduledTime:st,endTime,domain});
   }
   if(inboxId){inbox=inbox.filter(i=>i.id!==inboxId);inboxId=null;saveInbox();}
   save();closeTaskModal();renderAll();
@@ -864,48 +874,105 @@ async function openPlan(){
   }
 }
 
-// ===== AGENDA =====
-function getWeekDates(off){
-  const t=new Date(),dow=t.getDay(),mon=new Date(t);
-  mon.setDate(t.getDate()-((dow+6)%7)+off*7);
-  return Array.from({length:7},(_,i)=>{const d=new Date(mon);d.setDate(mon.getDate()+i);return d;});
+// ===== AGENDA mensuel =====
+const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
+let agVue="mois",agMois=null,agJour=null,agDup=null,agPrint=[],agNouv={titre:"",debut:"",fin:"",q:"Q2"};
+const jourDe=k=>new Date(k+"T12:00:00");
+const libJour=k=>{const t=jourDe(k).toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});return t.charAt(0).toUpperCase()+t.slice(1);};
+const hor=t=>(t.scheduledTime||"")+(t.scheduledTime&&t.endTime?" - "+t.endTime:"");
+const triHeure=(a,b)=>(a.scheduledTime||"99:99").localeCompare(b.scheduledTime||"99:99");
+const duJour=k=>tasks.filter(t=>t.scheduledDate===k).sort(triHeure);
+const enRetard=()=>tasks.filter(t=>!t.done&&t.scheduledDate&&t.scheduledDate<todayKey()).sort((a,b)=>a.scheduledDate.localeCompare(b.scheduledDate)||triHeure(a,b));
+function agAller(v,k){agVue=v;if(k){if(k!==agJour)agNouv={titre:"",debut:"",fin:"",q:"Q2"};agJour=k;}renderAgenda();window.scrollTo(0,0);}
+function agChangeMois(n){agMois=new Date(agMois.getFullYear(),agMois.getMonth()+n,1,12);renderAgenda();}
+function grilleMois(cellule){
+  const an=agMois.getFullYear(),m=agMois.getMonth(),vide=(new Date(an,m,1,12).getDay()+6)%7,nb=new Date(an,m+1,0,12).getDate();
+  let h='<div class="ag-nav"><button class="ag-btn" onclick="agChangeMois(-1)" aria-label="Mois précédent">‹</button><strong>'+MOIS[m]+' '+an+'</strong><button class="ag-btn" onclick="agChangeMois(1)" aria-label="Mois suivant">›</button></div><div class="ag-grid">';
+  h+=["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"].map(j=>'<div class="ag-sem">'+j+'</div>').join("")+'<div></div>'.repeat(vide);
+  for(let i=1;i<=nb;i++)h+=cellule(dk(new Date(an,m,i,12)),i);
+  return h+'</div>';
 }
-function changeWeek(dir){weekOff+=dir;renderAgenda();}
 function renderAgenda(){
-  const days=getWeekDates(weekOff),tk=todayKey();
-  const f=days[0],l=days[6];
-  document.getElementById("agendaTitle").textContent=f.getDate()+" "+MFR[f.getMonth()]+" — "+l.getDate()+" "+MFR[l.getMonth()]+" "+l.getFullYear();
-  const grid=document.getElementById("weekGrid");grid.innerHTML="";
-  days.forEach(day=>{
-    const key=dk(day),isT=key===tk;
-    const dt=tasks.filter(t=>t.scheduledDate===key&&!t.done).sort((a,b)=>(a.scheduledTime||"")>(b.scheduledTime||"")?1:-1);
-    const col=document.createElement("div");col.className="day-col"+(isT?" today":"");
-    col.innerHTML='<div class="day-header"><div class="day-name">'+DFR[day.getDay()]+'</div><div class="day-num">'+day.getDate()+'</div></div><div class="day-tasks">'+
-      dt.map(t=>{const q=Q[t.quadrant];return'<div class="day-chip" style="background:'+q.bg+';border-color:'+q.border+';color:'+q.color+'" onclick="openEdit('+t.id+')">'+(t.scheduledTime?t.scheduledTime+' ':'')+esc(t.title.length>14?t.title.slice(0,14)+"…":t.title)+'</div>';}).join("")+
-      '<button class="day-add" onclick="openAdd(\''+key+'\')">+</button></div>';
-    grid.appendChild(col);
-  });
-  const unsched=tasks.filter(t=>!t.done&&!t.scheduledDate);
-  const ul=document.getElementById("unscheduledList");
-  ul.innerHTML=unsched.length?unsched.map(t=>'<div class="unsched-task"><span class="unsched-title">'+esc(t.title)+'</span><span class="badge-ctx-sm" style="background:'+(CC[t.context]||"#555")+'">'+esc(t.context)+'</span><button class="btn-sched" onclick="openSchedModal('+t.id+')">Planifier</button></div>').join(""):'<div style="font-size:12px;color:#A0AEC0;text-align:center;padding:8px">Toutes les tâches ont une date 🎉</div>';
+  const el=document.getElementById("agendaRoot");if(!el)return;
+  if(!agMois){const d=jourDe(todayKey());agMois=new Date(d.getFullYear(),d.getMonth(),1,12);}
+  el.innerHTML=({mois:vueMois,jour:vueJour,dup:vueDup,print:vuePrint,retard:vueRetard}[agVue]||vueMois)();
 }
-function openSchedModal(id){
-  schedId=id;schedDay=null;
-  const t=tasks.find(x=>x.id===id);if(!t)return;
-  document.getElementById("schedTaskName").textContent=t.title;
-  document.getElementById("schedTime").value=t.scheduledTime||"09:00";
-  const days=getWeekDates(weekOff);
-  document.getElementById("schedDayBtns").innerHTML=days.map(d=>'<button class="sched-day-btn'+(t.scheduledDate===dk(d)?" active":"")+'" onclick="selSD(\''+dk(d)+'\',this)">'+DFR[d.getDay()]+" "+d.getDate()+'</button>').join("");
-  if(t.scheduledDate)schedDay=t.scheduledDate;
-  document.getElementById("schedModal").style.display="flex";
+function vueMois(){
+  const tk=todayKey(),r=enRetard().length;
+  let h=r?'<button class="ag-alerte" onclick="agAller(\'retard\')">⚠️ '+r+' tâche(s) non faite(s). Toucher pour replacer</button>':"";
+  h+=grilleMois((k,i)=>'<button class="ag-case'+(k===tk?" auj":"")+'" onclick="agAller(\'jour\',\''+k+'\')"><span>'+i+'</span><span class="ag-points">'+duJour(k).filter(t=>!t.done).slice(0,3).map(t=>'<i style="background:'+((Q[t.quadrant]||{}).color||"#718096")+'"></i>').join("")+'</span></button>');
+  const l=duJour(tk);
+  h+='<div class="ag-carte"><strong>Aujourd\'hui</strong>'+(l.length?l.map(t=>'<div style="'+(t.done?"text-decoration:line-through;color:#A0AEC0":"")+'">'+hor(t)+' '+esc(t.title)+'</div>').join(""):'<div style="color:#A0AEC0">Aucune tâche</div>')+'</div>';
+  const sans=tasks.filter(t=>!t.done&&!t.scheduledDate);
+  if(sans.length)h+='<div class="ag-carte"><strong>📌 Sans date</strong>'+sans.map(t=>'<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span>'+esc(t.title)+'</span><button class="btn-edit" onclick="openEdit('+t.id+')">Planifier</button></div>').join("")+'</div>';
+  return h;
 }
-function selSD(key,btn){schedDay=key;document.querySelectorAll(".sched-day-btn").forEach(b=>b.classList.remove("active"));btn.classList.add("active");}
-function confirmSched(){
-  if(!schedId||!schedDay)return;
-  const time=document.getElementById("schedTime").value||null;
-  tasks=tasks.map(t=>t.id!==schedId?t:Object.assign({},t,{scheduledDate:schedDay,scheduledTime:time}));
-  save();document.getElementById("schedModal").style.display="none";renderAgenda();renderAll();
+function vueJour(){
+  const l=duJour(agJour);
+  let h='<button class="ag-retour" onclick="agAller(\'mois\')">‹ Retour au mois</button><div class="ag-titre">'+libJour(agJour)+'</div>';
+  h+=l.map(t=>{const q=Q[t.quadrant]||{color:"#718096",label:""};return '<div class="ag-carte" style="border:1.5px solid '+q.color+'"><div style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="task-check" aria-label="Fait" '+(t.done?"checked ":"")+'onchange="toggleTask('+t.id+')"><strong>'+hor(t)+'</strong><span style="flex:1;'+(t.done?"text-decoration:line-through;color:#A0AEC0":"")+'">'+esc(t.title)+'</span></div><div style="font-size:11px;font-weight:700;color:'+q.color+'">'+q.label+'</div><div style="display:flex;gap:6px"><button class="ag-plein violet" style="flex:1" onclick="agDupliquer('+t.id+')">Dupliquer sur d\'autres jours</button><button class="ag-btn" onclick="openEdit('+t.id+')">✏️</button></div></div>';}).join("")||'<div class="ag-carte" style="color:#A0AEC0">Aucune tâche ce jour</div>';
+  h+='<div class="ag-carte"><strong>Nouvelle tâche</strong><textarea class="form-ta" id="agTitre" rows="2" placeholder="Écris ou dicte. Ex : Courir à 18h" oninput="agNouv.titre=this.value">'+esc(agNouv.titre)+'</textarea><button class="ag-btn" onclick="dicter(\'agTitre\',this)">🎤 Parler</button>';
+  h+='<div style="display:flex;gap:8px"><label class="form-label" style="flex:1">Début<input type="time" class="form-input" id="agDebut" value="'+agNouv.debut+'" onchange="agNouv.debut=this.value"></label><label class="form-label" style="flex:1">Fin<input type="time" class="form-input" id="agFin" value="'+agNouv.fin+'" onchange="agNouv.fin=this.value"></label></div>';
+  h+='<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">'+Object.entries(Q).map(([k,q])=>'<button class="ag-btn" style="'+(agNouv.q===k?"background:"+q.color+";border-color:"+q.color+";color:#fff":"color:"+q.color)+'" onclick="agNouv.q=\''+k+'\';renderAgenda()">'+q.label+'</button>').join("")+'</div>';
+  h+='<button class="ag-plein vert" onclick="agAjouter()">Ajouter à l\'agenda et à la matrice</button></div>';
+  return h+'<button class="ag-plein noir" onclick="agPrint=[agJour];agAller(\'print\')">🖨️ Imprimer cette journée</button>';
 }
+// « à 18h30 » ou « de 9h à 10h » dicté : l'horaire passe dans Début / Fin et sort du titre
+function heuresDites(texte){
+  const H="([01]?\\d|2[0-3])\\s*(?:heures?|h|:)\\s*([0-5]\\d)?";
+  const m=texte.match(new RegExp("(?:^|\\s)(?:de\\s+"+H+"\\s+(?:à|jusqu'à)\\s+"+H+"|(?:à|vers)\\s+"+H+")(?![\\wÀ-ÿ])","i"));
+  if(!m)return{titre:texte,debut:null,fin:null};
+  const f=(h,mn)=>h?h.padStart(2,"0")+":"+(mn||"00"):null;
+  return{titre:texte.replace(m[0],"").replace(/\s{2,}/g," ").trim()||texte,debut:f(m[1]||m[5],m[1]?m[2]:m[6]),fin:f(m[3],m[4])};
+}
+function agAjouter(){
+  const titre=agNouv.titre.trim()||document.getElementById("agTitre").value.trim();
+  if(!titre){alert("Écris ou dicte la tâche.");return;}
+  const h=heuresDites(titre),debut=agNouv.debut||h.debut,fin=agNouv.fin||(agNouv.debut?null:h.fin);
+  if(debut&&fin&&fin<=debut){alert("L'heure de fin doit être après le début.");return;}
+  tasks.unshift({id:Date.now(),title:h.titre,context:CTX[0],notes:"",quadrant:agNouv.q,done:false,createdAt:new Date().toISOString(),scheduledDate:agJour,scheduledTime:debut,endTime:fin,domain:null});
+  agNouv={titre:"",debut:"",fin:"",q:"Q2"};save();renderAll();
+}
+function agDupliquer(id){agDup={id,dates:{}};const d=jourDe(agJour);agMois=new Date(d.getFullYear(),d.getMonth(),1,12);agAller("dup");}
+function agBasculer(k){const s=tasks.find(t=>t.id===agDup.id);if(agDup.dates[k])delete agDup.dates[k];else agDup.dates[k]={debut:s.scheduledTime||"",fin:s.endTime||""};renderAgenda();}
+function vueDup(){
+  const s=tasks.find(t=>t.id===agDup.id);if(!s)return vueMois();
+  const tk=todayKey(),choix=Object.keys(agDup.dates).sort();
+  let h='<button class="ag-retour" onclick="agAller(\'jour\')">‹ Retour à la journée</button><div class="ag-titre">Dupliquer « '+esc(s.title)+' »</div><div style="font-size:12px;color:#4A5568">Touche les autres jours voulus.</div>';
+  h+=grilleMois((k,i)=>'<button class="ag-case'+(k===s.scheduledDate?" auj":agDup.dates[k]?" choisi":"")+'"'+(k<tk||k===s.scheduledDate?" disabled":"")+' onclick="agBasculer(\''+k+'\')"><span>'+i+'</span></button>');
+  h+=choix.map(k=>'<div class="ag-carte" style="flex-direction:row;align-items:center;padding:8px 10px"><span style="flex:1;font-weight:700">'+libJour(k)+'</span><input type="time" class="ag-heure" aria-label="Début" value="'+agDup.dates[k].debut+'" onchange="agDup.dates[\''+k+'\'].debut=this.value"><input type="time" class="ag-heure" aria-label="Fin" value="'+agDup.dates[k].fin+'" onchange="agDup.dates[\''+k+'\'].fin=this.value"></div>').join("");
+  if(choix.length)h+='<button class="ag-plein vert" onclick="agCopier()">Dupliquer sur '+choix.length+' jour(s)</button>';
+  return h;
+}
+function agCopier(){
+  const s=tasks.find(t=>t.id===agDup.id),dates=Object.entries(agDup.dates);
+  if(dates.some(([,v])=>v.debut&&v.fin&&v.fin<=v.debut)){alert("Une heure de fin est avant son début.");return;}
+  dates.forEach(([k,v],i)=>tasks.push(Object.assign({},s,{id:Date.now()+i,done:false,doneAt:null,createdAt:new Date().toISOString(),scheduledDate:k,scheduledTime:v.debut||null,endTime:v.fin||null})));
+  agDup=null;save();agVue="jour";renderAll();
+}
+function agCocher(k,on){agPrint=on?[...agPrint,k]:agPrint.filter(x=>x!==k);renderAgenda();}
+function vuePrint(){
+  const jours=[...new Set([agJour,...tasks.filter(t=>t.scheduledDate>agJour).map(t=>t.scheduledDate),...Array.from({length:7},(_,i)=>{const d=jourDe(agJour);d.setDate(d.getDate()+i);return dk(d);})])].sort();
+  let h='<button class="ag-retour" onclick="agAller(\'jour\')">‹ Retour à la journée</button><div class="ag-titre">Imprimer</div><div style="font-size:12px;color:#4A5568">Coche les jours à mettre dans le PDF.</div>';
+  h+=jours.map(k=>{const l=duJour(k);return '<label class="ag-carte" style="flex-direction:row;align-items:center;gap:12px"><input type="checkbox" class="task-check" '+(agPrint.includes(k)?"checked ":"")+'onchange="agCocher(\''+k+'\',this.checked)"><span><strong>'+libJour(k)+'</strong><br><span style="color:#4A5568">'+(l.length?l.map(t=>esc(t.title)).join(", "):"Aucune tâche")+'</span></span></label>';}).join("");
+  return h+'<button class="ag-plein vert" onclick="agImprimer()">Créer le PDF ('+agPrint.length+' jour(s))</button>';
+}
+function agImprimer(){if(!agPrint.length){alert("Coche au moins un jour.");return;}const avant=pdfOpt;pdfOpt="jours";exportPDF();pdfOpt=avant;}
+function vueRetard(){
+  const l=enRetard();
+  let h='<button class="ag-retour" onclick="agAller(\'mois\')">‹ Retour au mois</button><div class="ag-titre">Tâches non faites</div>';
+  h+=l.map(t=>'<div class="ag-carte" style="border:2px solid #C53030"><strong>'+esc(t.title)+'</strong><div style="color:#9B2C2C">Prévue '+libJour(t.scheduledDate).toLowerCase()+(t.scheduledTime?" à "+t.scheduledTime:"")+', pas faite</div><div style="display:flex;gap:6px"><input type="date" class="form-input" id="rp'+t.id+'" min="'+todayKey()+'" aria-label="Nouvelle date" style="flex:1;min-width:0"><button class="ag-plein vert" onclick="agReplacer('+t.id+')">Replacer à cette date</button></div><div style="display:flex;gap:6px"><button class="ag-btn" style="flex:1" onclick="toggleTask('+t.id+')">Déjà faite</button><button class="ag-btn" style="flex:1;color:#C53030" onclick="deleteTask('+t.id+')">Supprimer</button></div></div>').join("")||'<div class="ag-carte">Plus rien en retard.</div>';
+  return h;
+}
+function agReplacer(id){
+  const d=document.getElementById("rp"+id).value;
+  if(!d||d<todayKey()){alert("Choisis une date à partir d'aujourd'hui.");return;}
+  tasks=tasks.map(t=>t.id===id?Object.assign({},t,{scheduledDate:d}):t);save();renderAll();
+}
+document.addEventListener("DOMContentLoaded",()=>{
+  showPage("agenda",document.getElementById("navAgenda"));
+  if(enRetard().length)agAller("retard");
+});
 
 // ===== PDF =====
 function openPdfModal(){document.getElementById("pdfModal").style.display="flex";}
@@ -919,7 +986,7 @@ function exportPDF(){
   const doc=new jsPDF({orientation:"portrait",unit:"mm",format:"a4"});
   const W=210,M=15,CW=W-M*2,today=new Date();
   const note=document.getElementById("pdfNote").value.trim();
-  const titles={day:"Planning du jour",week:"Planning de la semaine",full:"Toutes les tâches",report:"Mon rapport"};
+  const titles={day:"Planning du jour",week:"Planning de la semaine",full:"Toutes les tâches",report:"Mon rapport",jours:"Mes journées"};
   const dateStr=today.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
 
   // Header
@@ -949,8 +1016,8 @@ function exportPDF(){
     // Time + Date
     if(t.scheduledTime){
       doc.setTextColor(43,108,176);doc.setFontSize(8);doc.setFont("helvetica","bold");
-      doc.text(t.scheduledTime,tx,y2+6);
-      tx+=doc.getTextWidth(t.scheduledTime)+4;
+      doc.text(hor(t),tx,y2+6);
+      tx+=doc.getTextWidth(hor(t))+4;
     }
     if(t.scheduledDate){
       const dp=t.scheduledDate.split("-");
@@ -996,7 +1063,9 @@ function exportPDF(){
   };
   const lire=cle=>{try{return localStorage.getItem("dj_ana_"+cle)||"";}catch{return"";}};
   const pending=tasks.filter(t=>!t.done);
-  if(pdfOpt==="report"){
+  if(pdfOpt==="jours"){
+    [...agPrint].sort().forEach(k=>{const l=duJour(k),lib=libJour(k);if(l.length)drawSection(lib,"#2B6CB0",l);else{bandeau(lib,"#2B6CB0");para("Aucune tâche.");y+=4;}});
+  }else if(pdfOpt==="report"){
     const tk=todayKey(),tri=(a,b)=>((a.scheduledDate||"9999")+(a.scheduledTime||"99:99")).localeCompare((b.scheduledDate||"9999")+(b.scheduledTime||"99:99"));
     const venir=pending.filter(t=>!t.scheduledDate||t.scheduledDate>=tk).sort(tri);
     const retard=pending.filter(t=>t.scheduledDate&&t.scheduledDate<tk).sort(tri);
@@ -1048,7 +1117,7 @@ function exportPDF(){
     doc.text("Page "+i+"/"+pages,W-M-16,290);
     doc.setDrawColor(226,232,240);doc.line(M,287,W-M,287);
   }
-  doc.save({day:"planning-jour",week:"planning-semaine",full:"toutes-taches",report:"mon-rapport"}[pdfOpt]+"-"+today.toISOString().slice(0,10)+".pdf");
+  doc.save({day:"planning-jour",week:"planning-semaine",full:"toutes-taches",report:"mon-rapport",jours:"mes-journees"}[pdfOpt]+"-"+today.toISOString().slice(0,10)+".pdf");
   document.getElementById("pdfModal").style.display="none";
 }
 
