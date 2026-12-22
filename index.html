@@ -313,7 +313,12 @@ body{font-family:'Inter',system-ui,sans-serif;background:#F0F2F7;min-height:100v
       </div>
     </div>
     <div class="bilan-card">
-      <div class="bilan-q">3. Ce soir j'ai envie de… <span style="font-weight:400;color:#A0AEC0">(optionnel)</span></div>
+      <div class="bilan-q">3. Ce soir je ressens… <span style="font-weight:400;color:#A0AEC0;font-size:12px">(optionnel)</span></div>
+      <textarea id="bilanNote" class="form-ta" placeholder="Ex: fatiguée, frustrée, fière d'avoir avancé..." rows="2" style="margin-top:8px"></textarea>
+      <button type="button" class="btn-edit" onclick="dicter('bilanNote',this)" style="margin-top:6px;padding:9px 14px;font-size:13px">🎤 Parler</button>
+    </div>
+    <div class="bilan-card">
+      <div class="bilan-q">4. Ce soir j'ai envie de… <span style="font-weight:400;color:#A0AEC0">(optionnel)</span></div>
       <div id="envieChips" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px"></div>
       <div style="display:flex;gap:6px;margin-top:8px">
         <input id="envieNew" maxlength="30" placeholder="Ajouter une envie" style="flex:1;min-width:0;padding:8px;border:1.5px solid #E2E8F0;border-radius:8px;font-family:inherit">
@@ -321,11 +326,7 @@ body{font-family:'Inter',system-ui,sans-serif;background:#F0F2F7;min-height:100v
         <button type="button" class="btn-del" id="envieDel" onclick="toggleEnvieDel()">✏️</button>
       </div>
       <textarea id="envieDetail" class="form-ta" rows="3" placeholder="Détaille ton envie…" style="margin-top:8px"></textarea>
-      <button type="button" class="btn-edit" id="btnDictee" onclick="dicter()" style="margin-top:6px;padding:9px 14px;font-size:13px">🎤 Parler</button>
-    </div>
-    <div class="bilan-card">
-      <div class="bilan-q">4. Ce soir je ressens… <span style="font-weight:400;color:#A0AEC0;font-size:12px">(optionnel)</span></div>
-      <textarea id="bilanNote" class="form-ta" placeholder="Ex: fatiguée, frustrée, fière d'avoir avancé..." rows="2" style="margin-top:8px"></textarea>
+      <button type="button" class="btn-edit" id="btnDictee" onclick="dicter('envieDetail',this)" style="margin-top:6px;padding:9px 14px;font-size:13px">🎤 Parler</button>
     </div>
     <button id="btnSaveBilan" onclick="saveBilan()" style="width:100%;padding:13px;background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;margin-bottom:12px">Enregistrer mon bilan</button>
     <div id="bilanAIResult"></div>
@@ -491,12 +492,12 @@ function renderEnvies(){
 function addEnvie(){const i=document.getElementById("envieNew"),n=i.value.trim();if(!n)return;if(!envies.includes(n))envies.push(n);if(!enviesSel.includes(n))enviesSel.push(n);i.value="";saveEnvies();renderEnvies();}
 document.addEventListener("DOMContentLoaded",renderEnvies);
 function toggleEnvieDel(){envieSuppr=!envieSuppr;document.getElementById("envieDel").textContent=envieSuppr?"OK":"✏️";renderEnvies();}
-function dicter(){
-  const R=window.SpeechRecognition||window.webkitSpeechRecognition,btn=document.getElementById("btnDictee");
+function dicter(cible,btn){
+  const R=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!R){alert("La dictée n'est pas disponible ici. Utilise le micro de ton clavier.");return;}
   if(dictee){dictee.stop();return;}
   dictee=new R();dictee.lang="fr-FR";
-  dictee.onresult=ev=>{const t=document.getElementById("envieDetail");for(let i=ev.resultIndex;i<ev.results.length;i++)if(ev.results[i].isFinal)t.value=(t.value+" "+ev.results[i][0].transcript).trim();};
+  dictee.onresult=ev=>{const t=document.getElementById(cible);for(let i=ev.resultIndex;i<ev.results.length;i++)if(ev.results[i].isFinal)t.value=(t.value+" "+ev.results[i][0].transcript).trim();};
   dictee.onerror=()=>alert("La dictée n'a pas fonctionné. Autorise le micro, ou utilise celui de ton clavier.");
   dictee.onend=()=>{dictee=null;btn.textContent="🎤 Parler";};
   btn.textContent="⏹ Arrêter";dictee.start();
