@@ -702,7 +702,6 @@ async function classifyAI(){
   const btn=document.getElementById("btnAI");btn.disabled=true;btn.textContent="⏳ Analyse...";
   document.getElementById("aiResult").innerHTML="";
   try{
-    throw new Error("IA_DISABLED");
     const res=await aiFetch({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:200,messages:[{role:"user",content:"Classe en Eisenhower. Tâche: \""+title+"\". Contexte: "+selCtx+". Réponds UNIQUEMENT JSON: {\"quadrant\":\"Q1 ou Q2 ou Q3 ou Q4\",\"raison\":\"1 phrase\"}"}]})});
     if(!res.ok)throw new Error("HTTP "+res.status);
     const data=await res.json();
@@ -997,7 +996,7 @@ function mEx(m){
   if(m.id==="kaizen"){
     const today=todayKey();
     let h='<div style="font-size:12px;color:#718096;margin-bottom:10px">Coche chaque habitude accomplie aujourd\'hui.</div>';
-    jp.habits.forEach(hb=>{const done=hb.days.includes(today),streak=calcStreak(hb.days);h+='<div class="kz-habit"><div style="flex:1"><div style="font-size:13px;font-weight:700;color:#2D3748;margin-bottom:2px">'+esc(hb.name)+'</div><div style="font-size:11px;color:#718096">'+esc(hb.desc)+'</div><div class="kz-days">'+getLast7(hb.days)+'</div></div><div style="text-align:center;flex-shrink:0"><div style="font-size:20px;font-weight:900;color:#667eea">'+streak+'</div><div style="font-size:9px;color:#A0AEC0;font-weight:600">🔥 jours</div><div style="margin-top:6px"><button onclick="toggleHabit(\''+hb.id+'\')" style="padding:5px 11px;border-radius:7px;border:2px solid;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;background:'+(done?"#38A169":"#fff")+';border-color:'+(done?"#38A169":"#E2E8F0")+';color:'+(done?"#fff":"#718096")+'">'+(done?"✓ Fait":"Faire")+'</button></div></div></div>';});
+    jp.habits.forEach(hb=>{const done=hb.days.includes(today),streak=calcStreak(hb.days);h+='<div class="kz-habit"><div style="flex:1"><div style="font-size:13px;font-weight:700;color:#2D3748;margin-bottom:2px">'+esc(hb.name)+'</div><div style="font-size:11px;color:#718096">'+esc(hb.desc)+'</div><div class="kz-days">'+getLast7(hb.days)+'</div></div><div style="text-align:center;flex-shrink:0"><div style="font-size:20px;font-weight:900;color:#667eea">'+streak+'</div><div style="font-size:9px;color:#A0AEC0;font-weight:600">🔥 jours</div><div style="margin-top:6px"><button onclick="toggleHabit(\''+hb.id+'\')" style="padding:5px 11px;border-radius:7px;border:2px solid;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;background:'+(done?"#38A169":"#fff")+';border-color:'+(done?"#38A169":"#E2E8F0")+';color:'+(done?"#fff":"#718096")+'">'+(done?"✓ Fait":"Faire")+'</button></div><button class="btn-del" style="margin-top:6px" onclick="removeHabit(\''+hb.id+'\')">🗑</button></div></div>';});
     h+='<div style="margin-top:10px;padding:11px;background:#F0FFF4;border-radius:9px;border:1.5px solid #9AE6B4"><div style="font-size:12px;font-weight:700;color:#276749;margin-bottom:7px">➕ Nouvelle habitude</div><input class="form-input" id="newHN" placeholder="Nom" style="margin-bottom:7px"/><input class="form-input" id="newHD" placeholder="Description"/><button onclick="addHabit()" style="width:100%;padding:9px;background:#38A169;color:#fff;border:none;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;margin-top:8px">Ajouter</button></div>';
     return h;
   }
@@ -1010,6 +1009,7 @@ function mEx(m){
 function getLast7(days){let h="";for(let i=6;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const key=d.toISOString().slice(0,10),done=days.includes(key),label=DFR[d.getDay()][0];h+='<div class="kz-day'+(done?" done":"")+'">'+(done?"✓":label)+'</div>';}return h;}
 function calcStreak(days){if(!days.length)return 0;const s=[...days].sort().reverse();let n=0,d=new Date();for(const day of s){if(day===d.toISOString().slice(0,10)){n++;d.setDate(d.getDate()-1);}else break;}return n;}
 function toggleHabit(id){const today=todayKey();jp.habits=jp.habits.map(h=>{if(h.id!==id)return h;const days=h.days.includes(today)?h.days.filter(d=>d!==today):[...h.days,today];return Object.assign({},h,{days});});save();renderJP();}
+function removeHabit(id){if(!confirm("Supprimer cette habitude et son historique ?"))return;jp.habits=jp.habits.filter(h=>h.id!==id);save();renderJP();}
 function addHabit(){const name=(document.getElementById("newHN")||{}).value||"";if(!name.trim())return;jp.habits.push({id:"h"+Date.now(),name:name.trim(),desc:((document.getElementById("newHD")||{}).value||"").trim(),days:[]});save();renderJP();}
 
 function initPom(){updatePomUI();}
