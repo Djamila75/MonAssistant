@@ -342,6 +342,16 @@ body{font-family:'Inter',system-ui,sans-serif;background:#F0F2F7;min-height:100v
 </div>
 
 <!-- MODAL TÂCHE -->
+<div class="modal-overlay" id="themeModal" style="display:none" onclick="if(event.target===this)this.style.display='none'">
+  <div class="modal" style="background:#fff;width:100%;max-width:420px;padding:18px;border-radius:14px;max-height:80vh;overflow:auto">
+    <div style="display:flex;justify-content:space-between;font-weight:800;margin-bottom:8px"><span>✏️ Mes thèmes</span><button type="button" class="modal-close" onclick="document.getElementById('themeModal').style.display='none'">×</button></div>
+    <div id="themeList"></div>
+    <div style="display:flex;gap:8px;margin-top:12px">
+      <input id="themeName" maxlength="20" placeholder="Nouveau thème" style="flex:1;min-width:0;padding:9px;border:1.5px solid #E2E8F0;border-radius:8px;font-family:inherit">
+      <button type="button" class="btn-edit" onclick="addTheme()">Ajouter</button>
+    </div>
+  </div>
+</div>
 <div class="modal-overlay" id="taskModal" style="display:none">
   <div class="modal">
     <div class="modal-handle"></div>
@@ -422,8 +432,32 @@ const Q={
   Q3:{label:"Urgent, pas important",emoji:"⚡",color:"#D69E2E",bg:"#FFFFF0",border:"#F6E05E",desc:"Déléguer",order:3},
   Q4:{label:"Pas urgent ni important",emoji:"🗑️",color:"#718096",bg:"#F7FAFC",border:"#CBD5E0",desc:"Éliminer",order:4}
 };
-const CTX=["Pro","Perso","SIIK","TopFind","Maison"];
-const CC={Pro:"#553C9A",Perso:"#2C7A7B",SIIK:"#C05621",TopFind:"#276749",Maison:"#2A4365"};
+// ===== THÈMES modifiables, enregistrés sur l'appareil =====
+const PALETTE=["#553C9A","#2C7A7B","#C05621","#276749","#2A4365","#97266D","#975A16","#C53030"];
+let CTX=["Pro","Perso","SIIK","TopFind","Maison"];
+let CC={Pro:"#553C9A",Perso:"#2C7A7B",SIIK:"#C05621",TopFind:"#276749",Maison:"#2A4365"};
+try{const s=JSON.parse(localStorage.getItem("dj_ctx")||"null");if(s&&s.list&&s.list.length){CTX=s.list;CC=s.colors;}}catch{}
+function saveThemes(){try{localStorage.setItem("dj_ctx",JSON.stringify({list:CTX,colors:CC}));}catch{}}
+function openThemes(){renderThemes();document.getElementById("themeModal").style.display="flex";}
+function renderThemes(){
+  const el=document.getElementById("themeList");el.innerHTML="";
+  CTX.forEach(c=>{const row=document.createElement("div");row.style.cssText="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #E2E8F0";
+    const name=document.createElement("span");name.textContent=c;name.style.cssText="flex:1;font-weight:700;color:"+CC[c];
+    const del=document.createElement("button");del.type="button";del.className="btn-del";del.textContent="🗑";del.onclick=()=>removeTheme(c);
+    row.append(name,del);el.appendChild(row);});
+}
+function addTheme(){
+  const input=document.getElementById("themeName");const name=input.value.replace(/[<>]/g,"").trim();
+  if(!name)return;
+  if(name.toLowerCase()==="all"||CTX.some(c=>c.toLowerCase()===name.toLowerCase())){alert("Ce thème existe déjà.");return;}
+  CC[name]=PALETTE.find(col=>!CTX.some(c=>CC[c]===col))||PALETTE[CTX.length%PALETTE.length];
+  CTX.push(name);input.value="";saveThemes();renderThemes();renderAll();
+}
+function removeTheme(c){
+  if(CTX.length===1){alert("Garde au moins un thème.");return;}
+  if(!confirm("Retirer le thème « "+c+" » ? Les tâches sont conservées."))return;
+  CTX=CTX.filter(x=>x!==c);delete CC[c];if(filter===c)filter="all";saveThemes();renderThemes();renderAll();
+}
 const DFR=["Dim","Lun","Mar","Mer","Jeu","Ven","Sam"];
 const MFR=["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
 const METHODS=[
@@ -521,7 +555,7 @@ function renderHeader(){
 function renderFilters(){
   const el=document.getElementById("filters");if(!el)return;el.innerHTML="";
   const mk=(l,v,c)=>{const b=document.createElement("button");b.className="filter-btn"+(filter===v?" active":"");b.textContent=l;if(filter===v&&c){b.style.background=c;b.style.borderColor=c;b.style.color="#fff";}b.onclick=()=>{filter=v;renderFilters();renderView();};el.appendChild(b);};
-  mk("Tous","all","#1A202C");CTX.forEach(c=>mk(c,c,CC[c]));
+  mk("Tous","all","#1A202C");CTX.forEach(c=>mk(c,c,CC[c]));const ed=document.createElement("button");ed.className="filter-btn";ed.textContent="✏️ Thèmes";ed.onclick=openThemes;el.appendChild(ed);
 }
 
 // ===== TASK VIEWS =====
@@ -603,7 +637,7 @@ function tCard(t){
     '<input type="checkbox" class="task-check" '+(t.done?"checked ":"")+'onchange="toggleTask('+t.id+')" style="accent-color:'+q.color+'">'+
     '<div class="task-body">'+
       '<div class="task-title-text'+(t.done?" done-text":"")+'">'+(t.done?"✓ ":"")+esc(t.title)+'</div>'+
-      '<div class="task-badges"><span class="badge-ctx" style="background:'+(CC[t.context]||"#555")+'">'+t.context+'</span>'+dateBadge+timeBadge+qBadge+'</div>'+
+      '<div class="task-badges"><span class="badge-ctx" style="background:'+(CC[t.context]||"#555")+'">'+esc(t.context)+'</span>'+dateBadge+timeBadge+qBadge+'</div>'+
       (t.notes?'<div class="task-notes-text">'+esc(t.notes)+'</div>':"")+
     '</div>'+
     '<div class="task-actions">'+
@@ -618,7 +652,7 @@ function deleteTask(id){if(!confirm("Supprimer cette tâche ?"))return;tasks=tas
 
 // ===== ADD / EDIT =====
 function openAdd(prefillDate){
-  editId=null;selCtx="Pro";selQ=null;
+  editId=null;selCtx=filter!=="all"?filter:CTX[0];selQ=null;
   document.getElementById("taskModalTitle").textContent="➕ Nouvelle tâche";
   document.getElementById("editActions").style.display="none";
   document.getElementById("taskTitle").value="";
@@ -707,7 +741,7 @@ async function openPlan(){
     const res=await aiFetch({
       method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:800,
-        messages:[{role:"user",content:"Coach productivité pour Djamila, auto-entrepreneuse Île-de-France (SIIK=boutique vintage, TopFind=annuaire web).\n\nTâches:\n"+pending.map(t=>"- ["+t.quadrant+"] ["+t.context+"] "+t.title+(t.scheduledTime?" à "+t.scheduledTime:"")).join("\n")+"\n\nPlan de journée réaliste:\n1. Ordre de priorité avec horaires\n2. Technique focus adaptée\n3. Conseil anti-dispersion\n4. Encouragement court\n\nDirect, pratique, max 300 mots."}]})
+        messages:[{role:"user",content:"Coach productivité pour Djamila, auto-entrepreneuse Île-de-France (thèmes : "+CTX.join(", ")+").\n\nTâches:\n"+pending.map(t=>"- ["+t.quadrant+"] ["+t.context+"] "+t.title+(t.scheduledTime?" à "+t.scheduledTime:"")).join("\n")+"\n\nPlan de journée réaliste:\n1. Ordre de priorité avec horaires\n2. Technique focus adaptée\n3. Conseil anti-dispersion\n4. Encouragement court\n\nDirect, pratique, max 300 mots."}]})
     });
     if(!res.ok)throw new Error("HTTP "+res.status);
     const data=await res.json();
@@ -740,7 +774,7 @@ function renderAgenda(){
   });
   const unsched=tasks.filter(t=>!t.done&&!t.scheduledDate);
   const ul=document.getElementById("unscheduledList");
-  ul.innerHTML=unsched.length?unsched.map(t=>'<div class="unsched-task"><span class="unsched-title">'+esc(t.title)+'</span><span class="badge-ctx-sm" style="background:'+(CC[t.context]||"#555")+'">'+t.context+'</span><button class="btn-sched" onclick="openSchedModal('+t.id+')">Planifier</button></div>').join(""):'<div style="font-size:12px;color:#A0AEC0;text-align:center;padding:8px">Toutes les tâches ont une date 🎉</div>';
+  ul.innerHTML=unsched.length?unsched.map(t=>'<div class="unsched-task"><span class="unsched-title">'+esc(t.title)+'</span><span class="badge-ctx-sm" style="background:'+(CC[t.context]||"#555")+'">'+esc(t.context)+'</span><button class="btn-sched" onclick="openSchedModal('+t.id+')">Planifier</button></div>').join(""):'<div style="font-size:12px;color:#A0AEC0;text-align:center;padding:8px">Toutes les tâches ont une date 🎉</div>';
 }
 function openSchedModal(id){
   schedId=id;schedDay=null;
@@ -900,7 +934,7 @@ async function saveBilan(){
     const last7=bilans.slice(-7);
     const snA=last7.filter(b=>!b.accompli&&b.sucre).length;
     const saA=last7.filter(b=>b.accompli&&b.sucre).length;
-    const res=await aiFetch({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:350,messages:[{role:"user",content:"Coach bienveillant pour Djamila (auto-entrepreneuse, SIIK et TopFind). Elle compense par du sucre les soirs peu productifs.\n\nBilan: accompli="+(entry.accompli?"OUI":"NON")+", énergie="+entry.energie+"/5, sucre="+(entry.sucre?"OUI":"NON")+", note="+(entry.note||"aucune")+", tâches finies="+entry.tasksDone+"\nHistorique 7j: sans accompl.+sucre="+snA+", avec accompl.+sucre="+saA+"\n\n3 parties: 1.🔍 Observation ce soir (1-2 phrases) 2.💡 Geste concret dans 30min 3.🌱 Encouragement court. Max 120 mots."}]})});
+    const res=await aiFetch({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:350,messages:[{role:"user",content:"Coach bienveillant pour Djamila (auto-entrepreneuse). Elle compense par du sucre les soirs peu productifs.\n\nBilan: accompli="+(entry.accompli?"OUI":"NON")+", énergie="+entry.energie+"/5, sucre="+(entry.sucre?"OUI":"NON")+", note="+(entry.note||"aucune")+", tâches finies="+entry.tasksDone+"\nHistorique 7j: sans accompl.+sucre="+snA+", avec accompl.+sucre="+saA+"\n\n3 parties: 1.🔍 Observation ce soir (1-2 phrases) 2.💡 Geste concret dans 30min 3.🌱 Encouragement court. Max 120 mots."}]})});
     if(!res.ok)throw new Error("HTTP "+res.status);
     const data=await res.json();
     el.innerHTML='<div style="background:linear-gradient(135deg,#667eea11,#764ba211);border:1.5px solid #667eea55;border-radius:10px;padding:14px;margin-bottom:12px"><div style="font-size:12px;font-weight:700;color:#667eea;margin-bottom:8px">✨ Analyse personnalisée</div><div style="font-size:13px;line-height:1.7;color:#2D3748;white-space:pre-wrap">'+esc(data.content?.[0]?.text||"")+'</div></div>';
@@ -987,9 +1021,9 @@ function saveWabi(){const text=(document.getElementById("wabiTxt")||{}).value||"
 async function analyzeWabi(){const text=(document.getElementById("wabiTxt")||{}).value||"";if(!text.trim())return;const btn=document.querySelectorAll(".btn-reflect")[1];if(btn){btn.disabled=true;btn.textContent="⏳...";}try{const res=await aiFetch({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:300,messages:[{role:"user",content:"Coach bienveillant. Djamila partage:\n\""+text+"\"\n3-4 phrases: 1.Valide l'imperfection 2.Recadrage positif 3.Question ouverte. Direct, pas de flatterie."}]})});const data=await res.json();document.getElementById("wabiRes").innerHTML='<div class="ai-fb">'+esc(data.content?.[0]?.text||"")+'</div>';}catch(e){document.getElementById("wabiRes").innerHTML='<div style="color:#E53E3E;font-size:12px">Erreur IA.</div>';}if(btn){btn.disabled=false;btn.textContent="✨ Perspective IA";}}
 
 function updateHaru(k,v){jp.haru[k].v=parseInt(v);save();const el=document.getElementById("haruRes");if(el)el.innerHTML="";renderJP();}
-async function analyzeHaru(){const btn=document.getElementById("btnHaruAI")||document.querySelector(".btn-reflect");if(btn){btn.disabled=true;btn.textContent="⏳...";}const domains=Object.entries(jp.haru).map(([k,d])=>d.name+": "+d.v+"%").join(", ");try{const res=await aiFetch({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:400,messages:[{role:"user",content:"Coach de vie. Djamila (SIIK et TopFind): "+domains+"\n1.Surcharges>80% 2.Négligés<50% 3.Action cette semaine 4.Encouragement. Direct, pratique."}]})});const data=await res.json();const el=document.getElementById("haruRes");if(el)el.innerHTML='<div class="ai-fb">'+esc(data.content?.[0]?.text||"")+'</div>';}catch(e){const el=document.getElementById("haruRes");if(el)el.innerHTML='<div style="color:#E53E3E;font-size:12px">Erreur IA.</div>';}if(btn){btn.disabled=false;btn.textContent="✨ Analyse IA";}}
+async function analyzeHaru(){const btn=document.getElementById("btnHaruAI")||document.querySelector(".btn-reflect");if(btn){btn.disabled=true;btn.textContent="⏳...";}const domains=Object.entries(jp.haru).map(([k,d])=>d.name+": "+d.v+"%").join(", ");try{const res=await aiFetch({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:400,messages:[{role:"user",content:"Coach de vie. Djamila : "+domains+"\n1.Surcharges>80% 2.Négligés<50% 3.Action cette semaine 4.Encouragement. Direct, pratique."}]})});const data=await res.json();const el=document.getElementById("haruRes");if(el)el.innerHTML='<div class="ai-fb">'+esc(data.content?.[0]?.text||"")+'</div>';}catch(e){const el=document.getElementById("haruRes");if(el)el.innerHTML='<div style="color:#E53E3E;font-size:12px">Erreur IA.</div>';}if(btn){btn.disabled=false;btn.textContent="✨ Analyse IA";}}
 
-async function analyzeIki(){const love=(document.getElementById("iki-love")||{}).value||"",good=(document.getElementById("iki-good")||{}).value||"",need=(document.getElementById("iki-need")||{}).value||"",paid=(document.getElementById("iki-paid")||{}).value||"";jp.iki={love,good,need,paid};save();if(!love||!good||!need||!paid){document.getElementById("ikiResult").innerHTML='<div style="color:#E53E3E;font-size:12px;margin-top:7px">Remplis les 4 champs.</div>';return;}const btn=document.getElementById("btnIki");btn.disabled=true;btn.textContent="⏳...";try{const res=await aiFetch({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:500,messages:[{role:"user",content:"Coach Ikigai. Djamila, auto-entrepreneuse Île-de-France, 50ans, SIIK et TopFind.\nAime: "+love+"\nDouée: "+good+"\nMonde: "+need+"\nRevenus: "+paid+"\n5 points: 1.Son ikigai probable 2.Intersections fortes 3.Ce qui manque 4.SIIK et TopFind dans son ikigai 5.Question puissante. Spécifique."}]})});const data=await res.json();document.getElementById("ikiResult").innerHTML='<div class="ai-fb">'+esc(data.content?.[0]?.text||"")+'</div>';}catch(e){document.getElementById("ikiResult").innerHTML='<div style="color:#E53E3E;font-size:12px">Erreur IA.</div>';}btn.disabled=false;btn.textContent="✨ Analyser mon Ikigai";}
+async function analyzeIki(){const love=(document.getElementById("iki-love")||{}).value||"",good=(document.getElementById("iki-good")||{}).value||"",need=(document.getElementById("iki-need")||{}).value||"",paid=(document.getElementById("iki-paid")||{}).value||"";jp.iki={love,good,need,paid};save();if(!love||!good||!need||!paid){document.getElementById("ikiResult").innerHTML='<div style="color:#E53E3E;font-size:12px;margin-top:7px">Remplis les 4 champs.</div>';return;}const btn=document.getElementById("btnIki");btn.disabled=true;btn.textContent="⏳...";try{const res=await aiFetch({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:500,messages:[{role:"user",content:"Coach Ikigai. Djamila, auto-entrepreneuse Île-de-France, 50ans.\nAime: "+love+"\nDouée: "+good+"\nMonde: "+need+"\nRevenus: "+paid+"\n5 points: 1.Son ikigai probable 2.Intersections fortes 3.Ce qui manque 4.SIIK et TopFind dans son ikigai 5.Question puissante. Spécifique."}]})});const data=await res.json();document.getElementById("ikiResult").innerHTML='<div class="ai-fb">'+esc(data.content?.[0]?.text||"")+'</div>';}catch(e){document.getElementById("ikiResult").innerHTML='<div style="color:#E53E3E;font-size:12px">Erreur IA.</div>';}btn.disabled=false;btn.textContent="✨ Analyser mon Ikigai";}
 
 // ===== MODAL CLOSE =====
 ["taskModal","planModal","pdfModal","schedModal"].forEach(id=>{document.getElementById(id).addEventListener("click",e=>{if(e.target===e.currentTarget)document.getElementById(id).style.display="none";});});
