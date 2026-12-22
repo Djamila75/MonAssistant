@@ -234,6 +234,9 @@ body{font-family:'Inter',system-ui,sans-serif;background:#F0F2F7;min-height:100v
 .ag-puces{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
 .ag-puce{min-height:32px;padding:3px 10px;border-radius:16px;border:1.5px solid #CBD5E0;background:#fff;font:700 11px Inter,sans-serif;cursor:pointer}
 .ag-ligne{border-left:6px solid;border-radius:8px;padding:6px 10px}
+.ag-mini{display:block;margin-top:6px;min-height:34px;padding:3px 14px;border-radius:8px;border:1.5px solid #CBD5E0;background:#fff;color:#2D3748;font:700 11px Inter,sans-serif;cursor:pointer}
+.ag-notif{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;background:#fff;border-radius:10px;padding:8px 10px;margin:0 0 10px;font-size:13px;font-weight:700}
+.ag-notif label{display:flex;align-items:center;gap:8px}
 .ag-case.sel{box-shadow:inset 0 0 0 3px #553C9A}
 .ag-case.choisi{background:#553C9A;color:#fff}
 .ag-points{display:flex;flex-direction:column;gap:2px;width:70%;height:19px}.ag-points i{display:block;height:5px;border-radius:3px;box-shadow:0 0 0 1px #fff}
@@ -566,6 +569,7 @@ async function aiFetch(opts){
 }
 
 function save(){
+  programmerSync();
   try{
     localStorage.setItem("dj_t6",JSON.stringify(tasks));
     localStorage.setItem("dj_j6",JSON.stringify({iki:jp.iki,habits:jp.habits,wabi:jp.wabi,haru:jp.haru,activeMethod:jp.activeMethod}));
@@ -880,6 +884,57 @@ async function openPlan(){
   }
 }
 
+// ===== NOTIFICATIONS (10 minutes avant) =====
+const URL_RAPPELS="https://tbxxirfwvprwsbmhvgpd.supabase.co/functions/v1/mya-rappels";
+let notif=null,notifMsg="",notifTimer=null;
+try{notif=JSON.parse(localStorage.getItem("dj_notif"));}catch(e){}
+async function serveur(corps){
+  const r=await fetch(URL_RAPPELS,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(corps)});
+  const d=await r.json();if(!r.ok)throw new Error(d.erreur||r.status);return d;
+}
+const listeRappels=()=>tasks.filter(t=>!t.done&&t.scheduledDate&&t.scheduledTime).map(t=>({id:t.id,titre:t.title,debut:new Date(t.scheduledDate+"T"+t.scheduledTime).toISOString()})).filter(x=>Date.parse(x.debut)>Date.now()).sort((a,b)=>a.debut.localeCompare(b.debut)).slice(0,200);
+async function syncRappels(){
+  if(!notif)return;
+  try{
+    const reg=await navigator.serviceWorker.ready,ab=await reg.pushManager.getSubscription();
+    if(!ab)throw new Error("abonnement perdu");
+    await serveur({action:"sync",id:notif.id,secret:notif.secret,abonnement:ab.toJSON(),rappels:listeRappels()});
+    notifMsg="";
+  }catch(e){notifMsg="Rappels non mis à jour (connexion ?). Ils le seront au prochain changement.";}
+  if(document.getElementById("page-agenda").classList.contains("active")&&agVue==="mois")renderAgenda();
+}
+function programmerSync(){if(!notif)return;clearTimeout(notifTimer);notifTimer=setTimeout(syncRappels,800);}
+async function activerNotif(){
+  try{
+    if(!("serviceWorker" in navigator)||!("PushManager" in window))throw new Error("ce navigateur ne sait pas recevoir de notifications");
+    if(await Notification.requestPermission()!=="granted")throw new Error("notifications refusées dans les réglages du téléphone");
+    await navigator.serviceWorker.register("sw.js");
+    const reg=await navigator.serviceWorker.ready,{cle}=await serveur({action:"cle"});
+    const octets=Uint8Array.from(atob(cle.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
+    const ab=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:octets});
+    const n={id:crypto.randomUUID(),secret:[...crypto.getRandomValues(new Uint8Array(32))].map(x=>x.toString(16).padStart(2,"0")).join("")};
+    await serveur({action:"sync",id:n.id,secret:n.secret,abonnement:ab.toJSON(),rappels:listeRappels()});
+    notif=n;localStorage.setItem("dj_notif",JSON.stringify(n));notifMsg="";
+  }catch(e){notifMsg="Activation impossible : "+e.message;}
+  renderAgenda();
+}
+async function couperNotif(){
+  try{
+    await serveur({action:"supprimer",id:notif.id,secret:notif.secret});
+    const reg=await navigator.serviceWorker.getRegistration(),ab=reg&&await reg.pushManager.getSubscription();
+    if(ab)await ab.unsubscribe();
+    notif=null;localStorage.removeItem("dj_notif");notifMsg="";
+  }catch(e){notifMsg="Désactivation impossible sans connexion. Réessaie.";}
+  renderAgenda();
+}
+async function testerNotif(){
+  try{await serveur({action:"test",id:notif.id,secret:notif.secret});notifMsg="Test envoyé.";}catch(e){notifMsg="Test impossible : "+e.message;}
+  renderAgenda();
+}
+function carteNotif(){
+  return '<div class="ag-notif"><label><input type="checkbox" role="switch" class="task-check" '+(notif?"checked ":"")+'onchange="this.disabled=true;this.checked?activerNotif():couperNotif()"> 🔔 Notifications 10 min avant</label>'+(notif?'<button class="ag-mini" style="margin:0" onclick="testerNotif()">Tester</button>':"")+(notifMsg?'<div style="flex-basis:100%;font-size:11px;color:#9B2C2C">'+esc(notifMsg)+'</div>':"")+'</div>';
+}
+
 // ===== AGENDA mensuel =====
 function heureOptions(v){
   const l=Array.from({length:96},(_,i)=>String(Math.floor(i/4)).padStart(2,"0")+":"+String(i%4*15).padStart(2,"0"));
@@ -895,7 +950,8 @@ const hor=t=>(t.scheduledTime||"")+(t.scheduledTime&&t.endTime?" - "+t.endTime:"
 const triHeure=(a,b)=>(a.scheduledTime||"99:99").localeCompare(b.scheduledTime||"99:99");
 const duJour=k=>tasks.filter(t=>t.scheduledDate===k).sort(triHeure);
 const enRetard=()=>tasks.filter(t=>!t.done&&t.scheduledDate&&t.scheduledDate<todayKey()).sort((a,b)=>a.scheduledDate.localeCompare(b.scheduledDate)||triHeure(a,b));
-const detail=t=>t.notes?'<details class="ag-detail"><summary>Descriptif</summary><div>'+esc(t.notes)+'</div></details>':"";
+const detail=t=>'<details class="ag-detail"><summary>Descriptif</summary><textarea class="form-ta" id="note'+t.id+'" rows="3" placeholder="Écris ou dicte le descriptif" oninput="agNote('+t.id+',this.value)">'+esc(t.notes||"")+'</textarea><button class="ag-mini" onclick="dicter(\'note'+t.id+'\',this)">🎤 Parler</button></details>';
+function agNote(id,v){tasks=tasks.map(t=>t.id===id?Object.assign({},t,{notes:v}):t);save();}
 const coul=t=>Q[t.quadrant]||{color:"#718096",bg:"#F7FAFC",label:""};
 const ORDRE=["Q1","Q3","Q2","Q4"];
 const parUrgence=(a,b)=>ORDRE.indexOf(a.quadrant)-ORDRE.indexOf(b.quadrant)||triHeure(a,b);
@@ -918,9 +974,9 @@ function renderAgenda(){
 function vueMois(){
   const tk=todayKey(),r=enRetard().length,sel=agSel||tk;
   let h=r?'<button class="ag-alerte" onclick="agAller(\'retard\')">⚠️ '+r+' tâche(s) non faite(s). Toucher pour replacer</button>':"";
-  h+=puces()+grilleMois((k,i)=>'<button class="ag-case'+(k===tk?" auj":"")+(k===sel?" sel":"")+'" onclick="agSel=\''+k+'\';renderAgenda()"><span>'+i+'</span><span class="ag-points">'+filtrer(duJour(k).filter(t=>!t.done)).slice(0,3).map(t=>'<i style="background:'+coul(t).color+'"></i>').join("")+'</span></button>');
+  h+=carteNotif()+puces()+grilleMois((k,i)=>'<button class="ag-case'+(k===tk?" auj":"")+(k===sel?" sel":"")+'" onclick="agSel=\''+k+'\';renderAgenda()"><span>'+i+'</span><span class="ag-points">'+filtrer(duJour(k).filter(t=>!t.done)).slice(0,3).map(t=>'<i style="background:'+coul(t).color+'"></i>').join("")+'</span></button>');
   const l=filtrer(duJour(sel));
-  h+='<div class="ag-carte"><strong>'+(sel===tk?"Aujourd\'hui":libJour(sel))+'</strong>'+(l.length?l.map(t=>{const q=coul(t);return '<div class="ag-ligne" style="background:'+q.bg+';border-left-color:'+q.color+'"><div style="'+(t.done?"text-decoration:line-through;color:#718096":"")+'"><strong>'+hor(t)+'</strong> '+esc(t.title)+'</div><div style="font-size:11px;font-weight:700;color:'+q.color+'">'+q.label+'</div>'+detail(t)+'</div>';}).join(""):'<div style="color:#A0AEC0">Aucune tâche</div>')+'<button class="ag-btn" style="align-self:flex-start;min-height:34px;font-size:11px;color:#553C9A;border-color:#553C9A" onclick="agAller(\'jour\',\''+sel+'\')">Modifier ou ajouter une tâche</button></div>';
+  h+='<div class="ag-carte"><strong>'+(sel===tk?"Aujourd\'hui":libJour(sel))+'</strong>'+(l.length?l.map(t=>{const q=coul(t);return '<div class="ag-ligne" style="background:'+q.bg+';border-left-color:'+q.color+'"><div style="'+(t.done?"text-decoration:line-through;color:#718096":"")+'"><strong>'+hor(t)+'</strong> '+esc(t.title)+'</div><div style="font-size:11px;font-weight:700;color:'+q.color+'">'+q.label+'</div>'+detail(t)+'<button class="ag-mini" onclick="openEdit('+t.id+')">Modifier</button></div>';}).join(""):'<div style="color:#A0AEC0">Aucune tâche</div>')+'<button class="ag-btn" style="align-self:flex-start;min-height:34px;font-size:11px;color:#553C9A;border-color:#553C9A" onclick="agAller(\'jour\',\''+sel+'\');document.getElementById(\'agTitre\').scrollIntoView({block:\'center\'})">+ Ajouter une tâche</button></div>';
   const sans=tasks.filter(t=>!t.done&&!t.scheduledDate);
   if(sans.length)h+='<div class="ag-carte"><strong>📌 Sans date</strong>'+sans.map(t=>'<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span>'+esc(t.title)+'</span><button class="btn-edit" onclick="openEdit('+t.id+')">Planifier</button></div>').join("")+'</div>';
   return h;
@@ -990,6 +1046,7 @@ function agReplacer(id){
   tasks=tasks.map(t=>t.id===id?Object.assign({},t,{scheduledDate:d,scheduledTime:debut,endTime:fin}):t);save();renderAll();
 }
 document.addEventListener("DOMContentLoaded",()=>{
+  if(notif&&"serviceWorker" in navigator){navigator.serviceWorker.register("sw.js");syncRappels();}
   showPage("agenda",document.getElementById("navAgenda"));
   if(enRetard().length)agAller("retard");
 });
@@ -1278,7 +1335,7 @@ async function analyzeIki(){const love=(document.getElementById("iki-love")||{})
 ["taskModal","planModal","pdfModal","schedModal"].forEach(id=>{document.getElementById(id).addEventListener("click",e=>{if(e.target===e.currentTarget)document.getElementById(id).style.display="none";});});
 
 // ===== SERVICE WORKER — UNREGISTER OLD =====
-if("serviceWorker" in navigator){navigator.serviceWorker.getRegistrations().then(regs=>regs.forEach(r=>r.unregister()));}
+
 
 // ===== INIT =====
 renderAll();
