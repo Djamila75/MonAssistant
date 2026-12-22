@@ -229,6 +229,9 @@ body{font-family:'Inter',system-ui,sans-serif;background:#F0F2F7;min-height:100v
 .ag-case{min-height:52px;border:0;border-radius:9px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font:600 13px Inter,sans-serif;color:#1A202C;cursor:pointer;padding:0}
 .ag-case:disabled{color:#A0AEC0;cursor:default}
 .ag-case.auj,.ag-case.auj:disabled{background:#C05621;color:#fff}
+.ag-detail summary{cursor:pointer;font-weight:700;color:#553C9A;font-size:12px;padding:6px 0}
+.ag-detail div{white-space:pre-wrap;color:#4A5568;background:#F7FAFC;border-radius:8px;padding:8px 10px}
+.ag-case.sel{box-shadow:inset 0 0 0 3px #553C9A}
 .ag-case.choisi{background:#553C9A;color:#fff}
 .ag-points{display:flex;gap:3px;height:6px}.ag-points i{width:6px;height:6px;border-radius:3px}
 .ag-carte{display:flex;flex-direction:column;gap:8px;background:#fff;border-radius:12px;padding:12px;margin-top:10px;font-size:13px;line-height:1.6}
@@ -378,8 +381,8 @@ body{font-family:'Inter',system-ui,sans-serif;background:#F0F2F7;min-height:100v
     <select class="form-input" id="taskDomain" style="margin-bottom:10px"></select>
     <div class="form-row">
       <div><label class="form-label">📅 Date</label><input class="form-input" id="taskDate" type="date" style="margin-top:4px"/></div>
-      <div><label class="form-label">⏰ Début</label><input class="form-input" id="taskTime" type="time" style="margin-top:4px"/></div>
-      <div><label class="form-label">⏰ Fin</label><input class="form-input" id="taskEnd" type="time" style="margin-top:4px"/></div>
+      <div><label class="form-label">⏰ Début</label><select class="form-input" id="taskTime" style="margin-top:4px"></select></div>
+      <div><label class="form-label">⏰ Fin</label><select class="form-input" id="taskEnd" style="margin-top:4px"></select></div>
     </div>
     <label class="form-label">Notes</label>
     <textarea class="form-ta" id="taskNotes" placeholder="Détails..." rows="2"></textarea>
@@ -772,11 +775,11 @@ function openAdd(prefillDate){
   document.getElementById("taskModalTitle").textContent="➕ Nouvelle tâche";
   document.getElementById("editActions").style.display="none";
   remplirDomaines("");
-  document.getElementById("taskEnd").value="";
+  posHeure("taskEnd","");
   document.getElementById("taskTitle").value="";
   document.getElementById("taskNotes").value="";
   document.getElementById("taskDate").value=prefillDate||"";
-  document.getElementById("taskTime").value="";
+  posHeure("taskTime","");
   document.getElementById("aiResult").innerHTML="";
   document.getElementById("btnSaveTask").disabled=true;
   document.getElementById("btnSaveTask").textContent="Enregistrer";
@@ -793,8 +796,8 @@ function openEdit(id){
   document.getElementById("taskTitle").value=t.title;
   document.getElementById("taskNotes").value=t.notes||"";
   document.getElementById("taskDate").value=t.scheduledDate||"";
-  document.getElementById("taskTime").value=t.scheduledTime||"";
-  document.getElementById("taskEnd").value=t.endTime||"";
+  posHeure("taskTime",t.scheduledTime);
+  posHeure("taskEnd",t.endTime);
   document.getElementById("aiResult").innerHTML="";
   document.getElementById("btnSaveTask").disabled=false;
   document.getElementById("btnSaveTask").textContent="Enregistrer les modifications";
@@ -875,14 +878,21 @@ async function openPlan(){
 }
 
 // ===== AGENDA mensuel =====
+function heureOptions(v){
+  const l=Array.from({length:96},(_,i)=>String(Math.floor(i/4)).padStart(2,"0")+":"+String(i%4*15).padStart(2,"0"));
+  if(v&&!l.includes(v)){l.push(v);l.sort();}
+  return '<option value="">--:--</option>'+l.map(h=>'<option'+(h===v?" selected":"")+'>'+h+'</option>').join("");
+}
+function posHeure(id,v){document.getElementById(id).innerHTML=heureOptions(v||"");}
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
-let agVue="mois",agMois=null,agJour=null,agDup=null,agPrint=[],agNouv={titre:"",debut:"",fin:"",q:"Q2"};
+let agVue="mois",agMois=null,agJour=null,agDup=null,agSel=null,agPrint=[],agNouv={titre:"",debut:"",fin:"",q:"Q2"};
 const jourDe=k=>new Date(k+"T12:00:00");
 const libJour=k=>{const t=jourDe(k).toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});return t.charAt(0).toUpperCase()+t.slice(1);};
 const hor=t=>(t.scheduledTime||"")+(t.scheduledTime&&t.endTime?" - "+t.endTime:"");
 const triHeure=(a,b)=>(a.scheduledTime||"99:99").localeCompare(b.scheduledTime||"99:99");
 const duJour=k=>tasks.filter(t=>t.scheduledDate===k).sort(triHeure);
 const enRetard=()=>tasks.filter(t=>!t.done&&t.scheduledDate&&t.scheduledDate<todayKey()).sort((a,b)=>a.scheduledDate.localeCompare(b.scheduledDate)||triHeure(a,b));
+const detail=t=>t.notes?'<details class="ag-detail"><summary>Descriptif</summary><div>'+esc(t.notes)+'</div></details>':"";
 function agAller(v,k){agVue=v;if(k){if(k!==agJour)agNouv={titre:"",debut:"",fin:"",q:"Q2"};agJour=k;}renderAgenda();window.scrollTo(0,0);}
 function agChangeMois(n){agMois=new Date(agMois.getFullYear(),agMois.getMonth()+n,1,12);renderAgenda();}
 function grilleMois(cellule){
@@ -898,11 +908,11 @@ function renderAgenda(){
   el.innerHTML=({mois:vueMois,jour:vueJour,dup:vueDup,print:vuePrint,retard:vueRetard}[agVue]||vueMois)();
 }
 function vueMois(){
-  const tk=todayKey(),r=enRetard().length;
+  const tk=todayKey(),r=enRetard().length,sel=agSel||tk;
   let h=r?'<button class="ag-alerte" onclick="agAller(\'retard\')">⚠️ '+r+' tâche(s) non faite(s). Toucher pour replacer</button>':"";
-  h+=grilleMois((k,i)=>'<button class="ag-case'+(k===tk?" auj":"")+'" onclick="agAller(\'jour\',\''+k+'\')"><span>'+i+'</span><span class="ag-points">'+duJour(k).filter(t=>!t.done).slice(0,3).map(t=>'<i style="background:'+((Q[t.quadrant]||{}).color||"#718096")+'"></i>').join("")+'</span></button>');
-  const l=duJour(tk);
-  h+='<div class="ag-carte"><strong>Aujourd\'hui</strong>'+(l.length?l.map(t=>'<div style="'+(t.done?"text-decoration:line-through;color:#A0AEC0":"")+'">'+hor(t)+' '+esc(t.title)+'</div>').join(""):'<div style="color:#A0AEC0">Aucune tâche</div>')+'</div>';
+  h+=grilleMois((k,i)=>'<button class="ag-case'+(k===tk?" auj":"")+(k===sel?" sel":"")+'" onclick="agSel=\''+k+'\';renderAgenda()"><span>'+i+'</span><span class="ag-points">'+duJour(k).filter(t=>!t.done).slice(0,3).map(t=>'<i style="background:'+((Q[t.quadrant]||{}).color||"#718096")+'"></i>').join("")+'</span></button>');
+  const l=duJour(sel);
+  h+='<div class="ag-carte"><strong>'+(sel===tk?"Aujourd\'hui":libJour(sel))+'</strong>'+(l.length?l.map(t=>'<div style="'+(t.done?"text-decoration:line-through;color:#A0AEC0":"")+'">'+hor(t)+' '+esc(t.title)+'</div>'+detail(t)).join(""):'<div style="color:#A0AEC0">Aucune tâche</div>')+'<button class="ag-btn" style="align-self:flex-start;min-height:34px;font-size:11px;color:#553C9A;border-color:#553C9A" onclick="agAller(\'jour\',\''+sel+'\')">Modifier ou ajouter une tâche</button></div>';
   const sans=tasks.filter(t=>!t.done&&!t.scheduledDate);
   if(sans.length)h+='<div class="ag-carte"><strong>📌 Sans date</strong>'+sans.map(t=>'<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span>'+esc(t.title)+'</span><button class="btn-edit" onclick="openEdit('+t.id+')">Planifier</button></div>').join("")+'</div>';
   return h;
@@ -910,9 +920,9 @@ function vueMois(){
 function vueJour(){
   const l=duJour(agJour);
   let h='<button class="ag-retour" onclick="agAller(\'mois\')">‹ Retour au mois</button><div class="ag-titre">'+libJour(agJour)+'</div>';
-  h+=l.map(t=>{const q=Q[t.quadrant]||{color:"#718096",label:""};return '<div class="ag-carte" style="border:1.5px solid '+q.color+'"><div style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="task-check" aria-label="Fait" '+(t.done?"checked ":"")+'onchange="toggleTask('+t.id+')"><strong>'+hor(t)+'</strong><span style="flex:1;'+(t.done?"text-decoration:line-through;color:#A0AEC0":"")+'">'+esc(t.title)+'</span></div><div style="font-size:11px;font-weight:700;color:'+q.color+'">'+q.label+'</div><div style="display:flex;gap:6px"><button class="ag-plein violet" style="flex:1" onclick="agDupliquer('+t.id+')">Dupliquer sur d\'autres jours</button><button class="ag-btn" onclick="openEdit('+t.id+')">✏️</button></div></div>';}).join("")||'<div class="ag-carte" style="color:#A0AEC0">Aucune tâche ce jour</div>';
+  h+=l.map(t=>{const q=Q[t.quadrant]||{color:"#718096",label:""};return '<div class="ag-carte" style="border:1.5px solid '+q.color+'"><div style="display:flex;gap:8px;align-items:center"><strong>'+hor(t)+'</strong><span style="flex:1;'+(t.done?"text-decoration:line-through;color:#A0AEC0":"")+'">'+esc(t.title)+'</span></div>'+detail(t)+'<div style="font-size:11px;font-weight:700;color:'+q.color+'">'+q.label+'</div><div style="display:flex;gap:6px"><button class="ag-btn" style="flex:1;'+(t.done?"background:#276749;border-color:#276749;color:#fff":"color:#276749;border-color:#276749")+'" onclick="toggleTask('+t.id+')">'+(t.done?"Fait ✓":"Fait")+'</button><button class="ag-plein violet" style="flex:1;font-size:12px" onclick="agDupliquer('+t.id+')">Dupliquer</button><button class="ag-btn" style="flex:1" onclick="openEdit('+t.id+')">Modifier</button></div></div>';}).join("")||'<div class="ag-carte" style="color:#A0AEC0">Aucune tâche ce jour</div>';
   h+='<div class="ag-carte"><strong>Nouvelle tâche</strong><textarea class="form-ta" id="agTitre" rows="2" placeholder="Écris ou dicte. Ex : Courir à 18h" oninput="agNouv.titre=this.value">'+esc(agNouv.titre)+'</textarea><button class="ag-btn" onclick="dicter(\'agTitre\',this)">🎤 Parler</button>';
-  h+='<div style="display:flex;gap:8px"><label class="form-label" style="flex:1">Début<input type="time" class="form-input" id="agDebut" value="'+agNouv.debut+'" onchange="agNouv.debut=this.value"></label><label class="form-label" style="flex:1">Fin<input type="time" class="form-input" id="agFin" value="'+agNouv.fin+'" onchange="agNouv.fin=this.value"></label></div>';
+  h+='<div style="display:flex;gap:8px"><label class="form-label" style="flex:1">Début<select class="form-input" id="agDebut" onchange="agNouv.debut=this.value">'+heureOptions(agNouv.debut)+'</select></label><label class="form-label" style="flex:1">Fin<select class="form-input" id="agFin" onchange="agNouv.fin=this.value">'+heureOptions(agNouv.fin)+'</select></label></div>';
   h+='<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">'+Object.entries(Q).map(([k,q])=>'<button class="ag-btn" style="'+(agNouv.q===k?"background:"+q.color+";border-color:"+q.color+";color:#fff":"color:"+q.color)+'" onclick="agNouv.q=\''+k+'\';renderAgenda()">'+q.label+'</button>').join("")+'</div>';
   h+='<button class="ag-plein vert" onclick="agAjouter()">Ajouter à l\'agenda et à la matrice</button></div>';
   return h+'<button class="ag-plein noir" onclick="agPrint=[agJour];agAller(\'print\')">🖨️ Imprimer cette journée</button>';
@@ -940,7 +950,7 @@ function vueDup(){
   const tk=todayKey(),choix=Object.keys(agDup.dates).sort();
   let h='<button class="ag-retour" onclick="agAller(\'jour\')">‹ Retour à la journée</button><div class="ag-titre">Dupliquer « '+esc(s.title)+' »</div><div style="font-size:12px;color:#4A5568">Touche les autres jours voulus.</div>';
   h+=grilleMois((k,i)=>'<button class="ag-case'+(k===s.scheduledDate?" auj":agDup.dates[k]?" choisi":"")+'"'+(k<tk||k===s.scheduledDate?" disabled":"")+' onclick="agBasculer(\''+k+'\')"><span>'+i+'</span></button>');
-  h+=choix.map(k=>'<div class="ag-carte" style="flex-direction:row;align-items:center;padding:8px 10px"><span style="flex:1;font-weight:700">'+libJour(k)+'</span><input type="time" class="ag-heure" aria-label="Début" value="'+agDup.dates[k].debut+'" onchange="agDup.dates[\''+k+'\'].debut=this.value"><input type="time" class="ag-heure" aria-label="Fin" value="'+agDup.dates[k].fin+'" onchange="agDup.dates[\''+k+'\'].fin=this.value"></div>').join("");
+  h+=choix.map(k=>'<div class="ag-carte" style="flex-direction:row;align-items:center;padding:8px 10px"><span style="flex:1;font-weight:700">'+libJour(k)+'</span><select class="ag-heure" aria-label="Début" onchange="agDup.dates[\''+k+'\'].debut=this.value">'+heureOptions(agDup.dates[k].debut)+'</select><select class="ag-heure" aria-label="Fin" onchange="agDup.dates[\''+k+'\'].fin=this.value">'+heureOptions(agDup.dates[k].fin)+'</select></div>').join("");
   if(choix.length)h+='<button class="ag-plein vert" onclick="agCopier()">Dupliquer sur '+choix.length+' jour(s)</button>';
   return h;
 }
@@ -961,13 +971,15 @@ function agImprimer(){if(!agPrint.length){alert("Coche au moins un jour.");retur
 function vueRetard(){
   const l=enRetard();
   let h='<button class="ag-retour" onclick="agAller(\'mois\')">‹ Retour au mois</button><div class="ag-titre">Tâches non faites</div>';
-  h+=l.map(t=>'<div class="ag-carte" style="border:2px solid #C53030"><strong>'+esc(t.title)+'</strong><div style="color:#9B2C2C">Prévue '+libJour(t.scheduledDate).toLowerCase()+(t.scheduledTime?" à "+t.scheduledTime:"")+', pas faite</div><div style="display:flex;gap:6px"><input type="date" class="form-input" id="rp'+t.id+'" min="'+todayKey()+'" aria-label="Nouvelle date" style="flex:1;min-width:0"><button class="ag-plein vert" onclick="agReplacer('+t.id+')">Replacer à cette date</button></div><div style="display:flex;gap:6px"><button class="ag-btn" style="flex:1" onclick="toggleTask('+t.id+')">Déjà faite</button><button class="ag-btn" style="flex:1;color:#C53030" onclick="deleteTask('+t.id+')">Supprimer</button></div></div>').join("")||'<div class="ag-carte">Plus rien en retard.</div>';
+  h+=l.map(t=>'<div class="ag-carte" style="border:2px solid #C53030"><strong>'+esc(t.title)+'</strong><div style="color:#9B2C2C">Prévue '+libJour(t.scheduledDate).toLowerCase()+(t.scheduledTime?" à "+t.scheduledTime:"")+', pas faite</div><div style="display:flex;gap:6px"><input type="date" class="form-input" id="rp'+t.id+'" min="'+todayKey()+'" aria-label="Nouvelle date" style="flex:1;min-width:0"></div><div style="display:flex;gap:8px"><label class="form-label" style="flex:1">Début<select class="form-input" id="rd'+t.id+'">'+heureOptions(t.scheduledTime)+'</select></label><label class="form-label" style="flex:1">Fin<select class="form-input" id="rf'+t.id+'">'+heureOptions(t.endTime)+'</select></label></div><button class="ag-plein vert" onclick="agReplacer('+t.id+')">Replacer à cette date</button><div style="display:flex;gap:6px"><button class="ag-btn" style="flex:1" onclick="toggleTask('+t.id+')">Déjà faite</button><button class="ag-btn" style="flex:1;color:#C53030" onclick="deleteTask('+t.id+')">Supprimer</button></div></div>').join("")||'<div class="ag-carte">Plus rien en retard.</div>';
   return h;
 }
 function agReplacer(id){
   const d=document.getElementById("rp"+id).value;
   if(!d||d<todayKey()){alert("Choisis une date à partir d'aujourd'hui.");return;}
-  tasks=tasks.map(t=>t.id===id?Object.assign({},t,{scheduledDate:d}):t);save();renderAll();
+  const debut=document.getElementById("rd"+id).value||null,fin=document.getElementById("rf"+id).value||null;
+  if(debut&&fin&&fin<=debut){alert("L'heure de fin doit être après le début.");return;}
+  tasks=tasks.map(t=>t.id===id?Object.assign({},t,{scheduledDate:d,scheduledTime:debut,endTime:fin}):t);save();renderAll();
 }
 document.addEventListener("DOMContentLoaded",()=>{
   showPage("agenda",document.getElementById("navAgenda"));
