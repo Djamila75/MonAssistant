@@ -650,6 +650,30 @@ async function analyserKaizen(){
   }catch(e){document.getElementById("kaizenRes").innerHTML='<div style="color:#E53E3E;font-size:12px">Erreur IA.</div>';}
   btn.disabled=false;btn.textContent="✨ Analyse IA";
 }
+// ===== VERSETS (toute la Bible Louis Segond 1910, domaine public) =====
+function consigneVersets(){return "\n\nTermine par une dernière ligne au format exact VERSETS: Livre chapitre:verset; Livre chapitre:verset — 1 ou 2 versets de la Bible (numérotation Louis Segond, noms de livres en français) en rapport précis avec ce qui est décrit et son thème (travail, santé, famille, etc.). Ne cite et ne recopie aucun verset toi-même.";}
+let bibleLSG=null;
+const cleLivre=n=>n.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"").replace(/^psaume$/,"psaumes");
+async function ajouterVersets(reponse){
+  const m=reponse.match(/VERSETS\s*:\s*([^\n]+)/i);
+  const texte=reponse.replace(/[*\s]*VERSETS\s*:[\s\S]*$/i,"").trim();
+  if(!m)return texte;
+  try{
+    if(!bibleLSG){const r=await fetch("bible-lsg.json");if(!r.ok)throw 0;bibleLSG=await r.json();}
+  }catch{return texte+"\n\n(Versets indisponibles : vérifie ta connexion.)";}
+  const trouves=[];
+  for(const ref of m[1].split(";")){
+    const x=ref.replace(/\*/g,"").trim().match(/^(.+?)\s+(\d+)\s*[:.,]\s*(\d+)(?:\s*[-–]\s*(\d+))?/);
+    if(!x)continue;
+    const livre=bibleLSG.find(l=>cleLivre(l[0])===cleLivre(x[1])),debut=+x[3],fin=Math.min(+(x[4]||x[3]),debut+2);
+    const vs=livre&&livre[1][x[2]-1];
+    if(!vs||!vs[debut-1])continue;
+    const nom=livre[0]==="Psaumes"?"Psaume":livre[0];
+    trouves.push("📖 « "+vs.slice(debut-1,fin).join(" ")+" »\n— "+nom+" "+x[2]+":"+debut+(fin>debut&&vs[fin-1]?"-"+fin:""));
+    if(trouves.length===2)break;
+  }
+  return [texte,...trouves].join("\n\n");
+}
 // La dernière analyse reste affichée
 function garderAnalyse(cle,texte){try{localStorage.setItem("dj_ana_"+cle,texte);}catch{}}
 function analyseGardee(cle){let t="";try{t=localStorage.getItem("dj_ana_"+cle)||"";}catch{}return t?'<div class="ai-fb">'+esc(t)+'</div>':"";}
@@ -1309,7 +1333,7 @@ function togglePom(){const p=jp.pom;if(p.running){clearInterval(p.iv);p.iv=null;
 function resetPom(){const p=jp.pom;clearInterval(p.iv);p.iv=null;p.running=false;p.work=true;p.sec=25*60;updatePomUI();}
 
 function saveWabi(){const text=(document.getElementById("wabiTxt")||{}).value||"";if(!text.trim())return;jp.wabi.push({date:new Date().toLocaleDateString("fr-FR",{day:"numeric",month:"long"}),text:text.trim()});if(jp.wabi.length>20)jp.wabi=jp.wabi.slice(-20);save();document.getElementById("wabiTxt").value="";renderJP();}
-async function analyzeWabi(){const text=(document.getElementById("wabiTxt")||{}).value||"";if(!text.trim())return;const btn=document.querySelectorAll(".btn-reflect")[1];if(btn){btn.disabled=true;btn.textContent="⏳...";}try{const res=await aiFetch({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:300,messages:[{role:"user",content:"Coach bienveillant. Djamila partage:\n\""+text+"\"\n3-4 phrases: 1.Valide l'imperfection 2.Recadrage positif 3.Question ouverte. Direct, pas de flatterie."}]})});const data=await res.json();document.getElementById("wabiRes").innerHTML='<div class="ai-fb">'+esc(data.content?.[0]?.text||"")+'</div>';garderAnalyse("wabi",data.content[0].text);await proposerTache("Wabi-sabi",text,"wabiRes");}catch(e){document.getElementById("wabiRes").innerHTML='<div style="color:#E53E3E;font-size:12px">Erreur IA.</div>';}if(btn){btn.disabled=false;btn.textContent="✨ Perspective IA";}}
+async function analyzeWabi(){const text=(document.getElementById("wabiTxt")||{}).value||"";if(!text.trim())return;const btn=document.querySelectorAll(".btn-reflect")[1];if(btn){btn.disabled=true;btn.textContent="⏳...";}try{const res=await aiFetch({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:300,messages:[{role:"user",content:"Coach bienveillant. Djamila partage:\n\""+text+"\"\n3-4 phrases: 1.Valide l'imperfection 2.Recadrage positif 3.Question ouverte. Direct, pas de flatterie."+consigneVersets()}]})});const data=await res.json();const avis=await ajouterVersets(data.content?.[0]?.text||"");document.getElementById("wabiRes").innerHTML='<div class="ai-fb">'+esc(avis)+'</div>';garderAnalyse("wabi",avis);await proposerTache("Wabi-sabi",text,"wabiRes");}catch(e){document.getElementById("wabiRes").innerHTML='<div style="color:#E53E3E;font-size:12px">Erreur IA.</div>';}if(btn){btn.disabled=false;btn.textContent="✨ Perspective IA";}}
 
 function updateHaru(k,v){jp.haru[k].v=parseInt(v);save();const el=document.getElementById("haruRes");if(el)el.innerHTML="";renderJP();}
 async function analyzeHaru(){
@@ -1323,9 +1347,9 @@ async function analyzeHaru(){
       tasks=tasks.map(t=>domaines()[r[t.id]]&&!domaines()[t.domain]?Object.assign({},t,{domain:r[t.id]}):t);save();renderJP();
     }
     const resume=bilanDomaines().map(d=>d.name+" : "+(d.total?d.fait+"/"+d.total+" faites":"aucune tâche")).join(", ");
-    const res=await aiFetch({body:JSON.stringify({max_tokens:400,messages:[{role:"user",content:"Coach de vie, méthode Hara Hachi Bu (viser 80 %). Tâches du jour par catégorie : "+resume+"\nEn 3 phrases : ce qui a avancé, ce qui manque à l'équilibre, une action pour demain. Direct, sans flatterie."}]})});
+    const res=await aiFetch({body:JSON.stringify({max_tokens:400,messages:[{role:"user",content:"Coach de vie, méthode Hara Hachi Bu (viser 80 %). Tâches du jour par catégorie : "+resume+"\nEn 3 phrases : ce qui a avancé, ce qui manque à l'équilibre, une action pour demain. Direct, sans flatterie."+consigneVersets()}]})});
     const data=await res.json();
-    garderAnalyse("haru",data.content[0].text);renderJP();
+    garderAnalyse("haru",await ajouterVersets(data.content[0].text));renderJP();
   }catch(e){const el=document.getElementById("haruRes");if(el)el.innerHTML='<div style="color:#E53E3E;font-size:12px">Erreur IA.</div>';const b=document.getElementById("btnHaruAI");if(b){b.disabled=false;b.textContent="✨ Analyse IA";}}
 }
 
