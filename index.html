@@ -244,7 +244,7 @@ body{font-family:'Inter',system-ui,sans-serif;background:#F0F2F7;min-height:100v
 .ag-btn{min-height:42px;padding:6px 14px;border-radius:9px;border:1.5px solid #CBD5E0;background:#fff;color:#2D3748;font:700 12px Inter,sans-serif;cursor:pointer}
 .ag-plein{min-height:44px;padding:8px 14px;border-radius:9px;border:0;color:#fff;font:700 13px Inter,sans-serif;cursor:pointer}
 .ag-plein.vert{background:#276749}.ag-plein.violet{background:#553C9A}.ag-plein.noir{background:#1A202C;width:100%;margin-top:10px}
-.ag-alerte{width:100%;min-height:44px;border-radius:10px;border:2px solid #C53030;background:#FFF5F5;color:#9B2C2C;font:700 13px Inter,sans-serif;cursor:pointer}
+.ag-alerte{align-self:flex-start;min-height:30px;padding:3px 12px;border-radius:15px;border:1px solid #FC8181;background:#FFF5F5;color:#9B2C2C;font:700 11px Inter,sans-serif;cursor:pointer}
 .ag-retour{background:none;border:0;padding:8px 0;font:700 13px Inter,sans-serif;color:#4A5568;cursor:pointer}
 .ag-titre{font-size:18px;font-weight:800}
 .ag-heure{width:98px;min-height:38px;border:1.5px solid #CBD5E0;border-radius:8px;text-align:center;font:700 13px Inter,sans-serif}
@@ -949,7 +949,7 @@ const libJour=k=>{const t=jourDe(k).toLocaleDateString("fr-FR",{weekday:"long",d
 const hor=t=>(t.scheduledTime||"")+(t.scheduledTime&&t.endTime?" - "+t.endTime:"");
 const triHeure=(a,b)=>(a.scheduledTime||"99:99").localeCompare(b.scheduledTime||"99:99");
 const duJour=k=>tasks.filter(t=>t.scheduledDate===k).sort(triHeure);
-const enRetard=()=>tasks.filter(t=>!t.done&&t.scheduledDate&&t.scheduledDate<todayKey()).sort((a,b)=>a.scheduledDate.localeCompare(b.scheduledDate)||triHeure(a,b));
+const enRetard=()=>tasks.filter(t=>!t.done&&(t.quadrant==="Q1"||t.quadrant==="Q3")&&t.scheduledDate&&t.scheduledDate<todayKey()).sort((a,b)=>a.scheduledDate.localeCompare(b.scheduledDate)||triHeure(a,b));
 const detail=t=>'<details class="ag-detail"><summary>Descriptif</summary><textarea class="form-ta" id="note'+t.id+'" rows="3" placeholder="Écris ou dicte le descriptif" oninput="agNote('+t.id+',this.value)">'+esc(t.notes||"")+'</textarea><button class="ag-mini" onclick="dicter(\'note'+t.id+'\',this)">🎤 Parler</button></details>';
 function agNote(id,v){tasks=tasks.map(t=>t.id===id?Object.assign({},t,{notes:v}):t);save();}
 const coul=t=>Q[t.quadrant]||{color:"#718096",bg:"#F7FAFC",label:""};
@@ -973,10 +973,10 @@ function renderAgenda(){
 }
 function vueMois(){
   const tk=todayKey(),r=enRetard().length,sel=agSel||tk;
-  let h=r?'<button class="ag-alerte" onclick="agAller(\'retard\')">⚠️ '+r+' tâche(s) non faite(s). Toucher pour replacer</button>':"";
+  let h=r?'<button class="ag-alerte" onclick="agAller(\'retard\')">⚠️ '+r+' urgente(s) non faite(s) ›</button>':"";
   h+=carteNotif()+puces()+grilleMois((k,i)=>'<button class="ag-case'+(k===tk?" auj":"")+(k===sel?" sel":"")+'" onclick="agSel=\''+k+'\';renderAgenda()"><span>'+i+'</span><span class="ag-points">'+filtrer(duJour(k).filter(t=>!t.done)).slice(0,3).map(t=>'<i style="background:'+coul(t).color+'"></i>').join("")+'</span></button>');
   const l=filtrer(duJour(sel));
-  h+='<div class="ag-carte"><strong>'+(sel===tk?"Aujourd\'hui":libJour(sel))+'</strong>'+(l.length?l.map(t=>{const q=coul(t);return '<div class="ag-ligne" style="background:'+q.bg+';border-left-color:'+q.color+'"><div style="'+(t.done?"text-decoration:line-through;color:#718096":"")+'"><strong>'+hor(t)+'</strong> '+esc(t.title)+'</div><div style="font-size:11px;font-weight:700;color:'+q.color+'">'+q.label+'</div>'+detail(t)+'<button class="ag-mini" onclick="openEdit('+t.id+')">Modifier</button></div>';}).join(""):'<div style="color:#A0AEC0">Aucune tâche</div>')+'<button class="ag-btn" style="align-self:flex-start;min-height:34px;font-size:11px;color:#553C9A;border-color:#553C9A" onclick="agAller(\'jour\',\''+sel+'\');document.getElementById(\'agTitre\').scrollIntoView({block:\'center\'})">+ Ajouter une tâche</button></div>';
+  h+='<div class="ag-carte"><strong>'+(sel===tk?"Aujourd\'hui":libJour(sel))+'</strong>'+(l.length?l.map(t=>{const q=coul(t);return '<div class="ag-ligne" style="background:'+q.bg+';border-left-color:'+q.color+'"><div style="'+(t.done?"text-decoration:line-through;color:#718096":"")+'"><strong>'+hor(t)+'</strong> '+esc(t.title)+'</div><div style="font-size:11px;font-weight:700;color:'+q.color+'">'+q.label+'</div>'+detail(t)+'<div style="display:flex;gap:6px"><button class="ag-mini" onclick="openEdit('+t.id+')">Modifier</button><button class="ag-mini" onclick="agDupliquer('+t.id+',\''+sel+'\')">Dupliquer</button></div></div>';}).join(""):'<div style="color:#A0AEC0">Aucune tâche</div>')+'<button class="ag-btn" style="align-self:flex-start;min-height:34px;font-size:11px;color:#553C9A;border-color:#553C9A" onclick="agAller(\'jour\',\''+sel+'\');document.getElementById(\'agTitre\').scrollIntoView({block:\'center\'})">+ Ajouter une tâche</button></div>';
   const sans=tasks.filter(t=>!t.done&&!t.scheduledDate);
   if(sans.length)h+='<div class="ag-carte"><strong>📌 Sans date</strong>'+sans.map(t=>'<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span>'+esc(t.title)+'</span><button class="btn-edit" onclick="openEdit('+t.id+')">Planifier</button></div>').join("")+'</div>';
   return h;
@@ -1007,7 +1007,7 @@ function agAjouter(){
   tasks.unshift({id:Date.now(),title:h.titre,context:CTX[0],notes:"",quadrant:agNouv.q,done:false,createdAt:new Date().toISOString(),scheduledDate:agJour,scheduledTime:debut,endTime:fin,domain:null});
   agNouv={titre:"",debut:"",fin:"",q:"Q2"};save();renderAll();
 }
-function agDupliquer(id){agDup={id,dates:{}};const d=jourDe(agJour);agMois=new Date(d.getFullYear(),d.getMonth(),1,12);agAller("dup");}
+function agDupliquer(id,jour){if(jour)agJour=jour;agDup={id,dates:{}};const d=jourDe(agJour);agMois=new Date(d.getFullYear(),d.getMonth(),1,12);agAller("dup");}
 function agBasculer(k){const s=tasks.find(t=>t.id===agDup.id);if(agDup.dates[k])delete agDup.dates[k];else agDup.dates[k]={debut:s.scheduledTime||"",fin:s.endTime||""};renderAgenda();}
 function vueDup(){
   const s=tasks.find(t=>t.id===agDup.id);if(!s)return vueMois();
